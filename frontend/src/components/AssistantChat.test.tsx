@@ -69,7 +69,9 @@ describe("cluster conversation UI", () => {
       work_dir: "/scratch/project",
       updated_at: 0,
     });
-    render(<AssistantChat account={2} provider="codex" id="chat" live={state} />);
+    render(
+      <AssistantChat account={2} provider="codex" id="chat" live={state} onClose={() => {}} />,
+    );
     expect(screen.getByText("bold").tagName).toBe("STRONG");
     expect(screen.getByRole("link", { name: "a guide" })).toHaveAttribute(
       "href",
@@ -87,6 +89,7 @@ describe("cluster conversation UI", () => {
         account={2}
         provider="claude"
         id="chat"
+        onClose={() => {}}
         live={{
           ...state,
           opened: ["chat"],
@@ -122,6 +125,7 @@ describe("cluster conversation UI", () => {
         account={2}
         provider="claude"
         id="chat"
+        onClose={() => {}}
         live={{ ...state, opened: ["chat"] }}
       />,
     );
@@ -130,7 +134,7 @@ describe("cluster conversation UI", () => {
     fireEvent.change(screen.getByLabelText("Permissions"), { target: { value: "auto" } });
     fireEvent.change(screen.getByLabelText("Model"), { target: { value: "sonnet" } });
     fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "train" } });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(turn).toHaveBeenCalledWith(2, "claude", "chat", "train", {
         model: "sonnet",
@@ -143,5 +147,97 @@ describe("cluster conversation UI", () => {
       effort: "low",
       mode: "auto",
     });
+  });
+
+  it("stops a running turn from the composer, where Send was", async () => {
+    const interrupt = vi.spyOn(api.assistants, "interrupt").mockResolvedValue();
+    render(
+      <AssistantChat
+        account={2}
+        provider="codex"
+        id="chat"
+        onClose={() => {}}
+        live={{ ...state, opened: ["chat"], active: { chat: "turn" } }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    // The next prompt can be typed while the assistant works.
+    expect(screen.getByLabelText("Prompt")).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(interrupt).toHaveBeenCalledWith(2, "codex", "chat"));
+  });
+
+  it("queues a prompt sent during a turn and sends it when the turn ends", async () => {
+    const turn = vi.spyOn(api.assistants, "turn").mockResolvedValue();
+    const busy = { ...state, opened: ["chat"], active: { chat: "turn" } };
+    const chat = (live: AssistantLive) => (
+      <AssistantChat account={2} provider="codex" id="chat" onClose={() => {}} live={live} />
+    );
+    const { rerender } = render(chat(busy));
+    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "then evaluate" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByText("then evaluate")).toBeInTheDocument();
+    expect(screen.getByLabelText("Prompt")).toHaveValue("");
+    expect(turn).not.toHaveBeenCalled();
+    rerender(chat({ ...busy, active: {} }));
+    await waitFor(() =>
+      expect(turn).toHaveBeenCalledWith(2, "codex", "chat", "then evaluate", expect.anything()),
+    );
+    expect(screen.queryByText(/Sends when/)).toBeNull();
+  });
+
+  it("puts a waiting prompt back in the box when the turn is stopped", () => {
+    vi.spyOn(api.assistants, "interrupt").mockResolvedValue();
+    const turn = vi.spyOn(api.assistants, "turn").mockResolvedValue();
+    render(
+      <AssistantChat
+        account={2}
+        provider="codex"
+        id="chat"
+        onClose={() => {}}
+        live={{ ...state, opened: ["chat"], active: { chat: "turn" } }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "then evaluate" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(screen.getByLabelText("Prompt")).toHaveValue("then evaluate");
+    expect(turn).not.toHaveBeenCalled();
+  });
+
+  it("points to a waiting approval when the reader has scrolled up", () => {
+    render(
+      <AssistantChat
+        account={2}
+        provider="claude"
+        id="chat"
+        onClose={() => {}}
+        live={{
+          ...state,
+          opened: ["chat"],
+          active: { chat: "turn" },
+          approvals: [
+            {
+              id: "request",
+              thread_id: "chat",
+              kind: "command",
+              title: "Run this command?",
+              detail: "sbatch train.sh",
+              questions: [],
+              can_always: false,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.queryByText(/waiting for your approval/)).toBeNull();
+    const conversation = screen.getByLabelText("Conversation");
+    Object.defineProperty(conversation, "scrollHeight", { value: 2000 });
+    Object.defineProperty(conversation, "clientHeight", { value: 400 });
+    conversation.scrollTop = 0;
+    fireEvent.scroll(conversation);
+    fireEvent.click(screen.getByText(/Claude is waiting for your approval/));
+    expect(conversation.scrollTop).toBe(2000);
+    expect(screen.queryByText(/waiting for your approval/)).toBeNull();
   });
 });
