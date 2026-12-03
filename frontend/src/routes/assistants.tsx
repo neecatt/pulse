@@ -1,5 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { api } from "@/api/client";
 import { useAccounts, useAssistantAccess, useAssistantAudit } from "@/api/queries";
 import { AssistantChat } from "@/components/AssistantChat";
@@ -13,18 +13,46 @@ import type { AssistantProvider } from "@/api/types";
 import { PROVIDER_NAMES } from "@/lib/assistant";
 import { formatAgo } from "@/lib/format";
 
+interface AssistantsSearch {
+  account?: number;
+  provider?: AssistantProvider;
+  /** The open conversation: in the URL so the back gesture closes it and reloads keep it. */
+  chat?: string;
+}
+
 export const Route = createFileRoute("/assistants")({
   head: () => ({ meta: [{ title: "Assistants — Pulse" }] }),
+  validateSearch: (search: Record<string, unknown>): AssistantsSearch => {
+    const account = Number(search["account"]);
+    const provider = search["provider"];
+    const chat = search["chat"];
+    return {
+      ...(Number.isInteger(account) && account > 0 ? { account } : {}),
+      ...(provider === "claude" || provider === "codex" ? { provider } : {}),
+      ...(typeof chat === "string" && chat ? { chat } : {}),
+    };
+  },
   component: AssistantsPage,
 });
 
 function AssistantsPage() {
   const access = useAssistantAccess();
   const accounts = useAccounts();
-  const [accountId, setAccountId] = useState(0);
-  const [provider, setProvider] = useState<AssistantProvider>("codex");
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const provider = search.provider ?? "codex";
   const own = accounts.data?.filter((a) => a.owner === null && a.connection === "direct") ?? [];
-  const selected = own.find((a) => a.id === accountId) ?? own[0];
+  const selected = own.find((a) => a.id === search.account) ?? own[0];
+  // Another cluster or assistant has its own conversations: close the open one.
+  const choose = (next: { account?: number; provider?: AssistantProvider }) =>
+    void navigate({
+      search: {
+        ...(selected ? { account: selected.id } : {}),
+        provider,
+        ...next,
+      },
+      replace: true,
+    });
   return (
     <div className="space-y-6">
       <Section title="Cluster assistants">
@@ -69,7 +97,7 @@ function AssistantsPage() {
                     <select
                       aria-label="Cluster"
                       value={selected.id}
-                      onChange={(e) => setAccountId(Number(e.target.value))}
+                      onChange={(e) => choose({ account: Number(e.target.value) })}
                       className="block w-full rounded-md border bg-background px-3 py-2 text-sm"
                     >
                       {own.map((a) => (
@@ -82,13 +110,13 @@ function AssistantsPage() {
                   <div className="flex gap-2" aria-label="Assistant provider">
                     <Button
                       variant={provider === "codex" ? "primary" : "ghost"}
-                      onClick={() => setProvider("codex")}
+                      onClick={() => choose({ provider: "codex" })}
                     >
                       Codex
                     </Button>
                     <Button
                       variant={provider === "claude" ? "primary" : "ghost"}
-                      onClick={() => setProvider("claude")}
+                      onClick={() => choose({ provider: "claude" })}
                     >
                       Claude Code
                     </Button>
@@ -141,7 +169,23 @@ function ClusterAssistant({
     api.assistants.create(account, provider, path),
   );
   const confirm = useConfirm();
-  const [selected, setSelected] = useState<string | null>(null);
+  const selected = Route.useSearch({ select: (search) => search.chat ?? null });
+  const navigate = useNavigate({ from: Route.fullPath });
+  // Opening a chat adds a history entry, so back (or the phone's back gesture)
+  // closes it; switching between chats replaces it instead of piling up entries.
+  const pushed = useRef(false);
+  const open = (chat: string) => {
+    if (!selected) pushed.current = true;
+    void navigate({ search: (prev) => ({ ...prev, chat }), replace: Boolean(selected) });
+  };
+  const close = () => {
+    if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else {
+      void navigate({ search: ({ chat: _, ...prev }) => prev, replace: true });
+    }
+  };
   const [workDir, setWorkDir] = useState("");
   const [adding, setAdding] = useState(false);
   const error = state.error ?? threads.error ?? connect.error ?? disconnect.error ?? create.error;
@@ -235,7 +279,7 @@ function ClusterAssistant({
                     onConfirm: () =>
                       create.mutate(workDir, {
                         onSuccess: (thread) => {
-                          setSelected(thread.id);
+                          open(thread.id);
                           setAdding(false);
                         },
                       }),
@@ -265,11 +309,11 @@ function ClusterAssistant({
             </Card>
           )}
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
-            <Card className="max-h-80 divide-y overflow-y-auto lg:max-h-[70dvh]">
+            <Card className="divide-y lg:max-h-[75dvh] lg:overflow-y-auto">
               {data.map((thread) => (
                 <button
                   key={thread.id}
-                  onClick={() => setSelected(thread.id)}
+                  onClick={() => open(thread.id)}
                   className={`block w-full min-w-0 px-4 py-3 text-left hover:bg-muted ${thread.id === selected ? "bg-muted" : ""}`}
                 >
                   <p className="truncate text-sm">{thread.title}</p>
@@ -307,11 +351,14 @@ function ClusterAssistant({
                 provider={provider}
                 id={selected}
                 live={state.data}
+                onClose={close}
               />
             ) : (
-              <EmptyState title="Pick a conversation">
-                Resume a chat you started over SSH, or start a new training task.
-              </EmptyState>
+              <div className="hidden lg:block">
+                <EmptyState title="Pick a conversation">
+                  Resume a chat you started over SSH, or start a new training task.
+                </EmptyState>
+              </div>
             )}
           </div>
         </>

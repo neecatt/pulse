@@ -3,6 +3,31 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-03 — Chat stop button and phone layout (`feat/chat-stop-mobile`)
+
+- **Stop** now replaces Send in the composer while Claude or Codex works (it
+  was a header button that scrolled out of reach). The prompt stays editable
+  meanwhile, so the next message can be typed during a turn.
+- On phones a conversation opens full screen like a chat app: a back button,
+  messages that scroll on their own, and the composer pinned above the
+  keyboard (sized from `visualViewport`, since iOS keeps the layout viewport
+  when the keyboard opens). The page behind stops scrolling, and the prompt
+  uses 16px text so iOS doesn't zoom in. Approvals appear inline at the end
+  of the conversation.
+- On wider screens the chat is a fixed-height card beside the list, scrolled
+  into view when opened so the composer is always visible.
+- The open conversation, cluster and assistant are in the URL
+  (`/assistants?provider=claude&chat=…`), so the phone's back gesture closes
+  the chat instead of leaving the page, and a reload keeps it open.
+- The conversation stays pinned to the newest message when it is resized
+  (the keyboard opening, the prompt box growing), not only when text arrives.
+- A prompt sent during a turn waits above the composer and goes out when the
+  turn ends; Stop puts it back in the box. While scrolled up, a bar points to
+  a waiting approval.
+- Back navigation was measured (CPU slowed 4×, 360 jobs): the previous page
+  paints in under 150 ms with no long tasks and its scroll position restored on
+  the first frame, so no app-side cause for slow back gestures was found.
+
 ## 2026-11-26 — Release 0.3.6
 
 - Assistant chats get a Permissions picker (Ask first, Accept edits, Don't ask)
