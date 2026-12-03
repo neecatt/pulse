@@ -3,6 +3,13 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-03 — Release 0.3.7
+
+- Assistant chats work like a chat app on phones: full screen above the
+  keyboard, Stop in the composer, queued prompts, and the back gesture closes
+  the open conversation (#93).
+- Published as `neecat/pulse:0.3.7`, `:0.3`, `:latest` and `:staging`.
+
 ## 2026-12-03 — Chat stop button and phone layout (`feat/chat-stop-mobile`)
 
 - **Stop** now replaces Send in the composer while Claude or Codex works (it
