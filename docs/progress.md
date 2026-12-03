@@ -3,6 +3,23 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-03 — Metric files belong to the job that wrote them (`fix/metric-file-ownership`)
+
+- Discovery took the eight newest metric files anywhere under a job's working
+  directory, so jobs sharing a project folder inherited each other's curves: a
+  `papyrus-predict` run showed the last training run's `val/loss`, and plateau
+  alerts said "no improvement for 111h" a minute after a job started, because
+  the best value was days old.
+- `own_files` decides which found files are the job's: those in a folder named
+  after its Slurm job id (then only those), never those in a folder named after
+  another of the user's jobs, and otherwise only metric files written since it
+  started (config files are exempt). The SSH client and the agent apply the same
+  rule before the newest-files limit; a test keeps them equal.
+- A plateau is measured from the later of the best value and the job's start, so
+  it can't outlast the job whatever its files say.
+- Already stored metrics of affected jobs stay as they were; points don't record
+  their source file, so they can't be separated after the fact.
+
 ## 2026-12-03 — Release 0.3.7
 
 - Assistant chats work like a chat app on phones: full screen above the

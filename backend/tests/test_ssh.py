@@ -10,6 +10,7 @@ import tempfile
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import asyncssh
@@ -19,7 +20,7 @@ from pulse.config import Settings
 from pulse.constants import FIRST_USER_ID, TELEMETRY_CONCURRENCY
 from pulse.domain import JobState
 from pulse.net import is_public_ip
-from pulse.slurm.base import AccountRef, Hop, JobTelemetry, SlurmError
+from pulse.slurm.base import AccountRef, Hop, JobTelemetry, SlurmError, SlurmJob
 from pulse.slurm.ssh import CHUNK_MARKER, SshSlurmClient, select_files
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix="pulse-ssh-workdir-"))
@@ -236,10 +237,45 @@ async def test_metric_files_are_read_incrementally(
 def test_select_files_keeps_newest_per_kind() -> None:
     lines = [f"{100 - i}\t10\t/w/run{i}/metrics.jsonl" for i in range(12)]
     lines += ["50\t5\t/w/hparams.yaml", "49\tx\t/w/bad.jsonl", "48\t3\t/w/readme.md"]
-    picked = select_files("\n".join(lines))
+    job = SlurmJob(slurm_id="9", name="x", partition="p", state=JobState.RUNNING)
+    picked = select_files("\n".join(lines), "/w", job)
     assert [p for p, _ in picked][:2] == ["/w/run0/metrics.jsonl", "/w/run1/metrics.jsonl"]
     assert len(picked) == 8 + 1  # MAX_METRIC_FILES metrics, plus the config
     assert ("/w/hparams.yaml", 5) in picked
+
+
+def test_select_files_takes_only_the_jobs_own_files() -> None:
+    """A predict job run from the same project as earlier training runs, which log
+    to logs/pulse/<job id>/: it must not inherit their curves or hyperparameters."""
+    started = 1_000_000.0
+    root = "/home/me/papypri"
+    lines = [
+        f"{started - 86400}\t10\t{root}/logs/pulse/5046893/events.out.tfevents.1.a2041.1",
+        f"{started + 30}\t10\t{root}/logs/pulse/5126270/events.out.tfevents.2.a2041.2",
+        f"{started - 3600}\t5\t{root}/logs/pulse/5126270/hparams.yaml",
+        f"{started - 7200}\t5\t{root}/config.yaml",
+        f"{started - 5}\t10\t{root}/predict_metrics.jsonl",
+        f"{started - 9000}\t10\t{root}/old_metrics.jsonl",
+    ]
+    job = SlurmJob(
+        slurm_id="5130000",
+        name="papyrus-predict",
+        partition="gpu",
+        state=JobState.RUNNING,
+        start_time=datetime.fromtimestamp(started, UTC),
+    )
+    picked = select_files("\n".join(lines), root, job, ["5046893", "5126270", "5130000"])
+    # Another job's folder is never this job's, even if written while it runs; an
+    # old metrics file is a past run's; a config written beforehand still counts.
+    assert [p for p, _ in picked] == [f"{root}/predict_metrics.jsonl", f"{root}/config.yaml"]
+
+    # A training job that logs to its own folder reads only that folder.
+    trainer = replace(job, slurm_id="5126270")
+    picked = select_files("\n".join(lines), root, trainer, ["5046893", "5126270"])
+    assert [p for p, _ in picked] == [
+        f"{root}/logs/pulse/5126270/events.out.tfevents.2.a2041.2",
+        f"{root}/logs/pulse/5126270/hparams.yaml",
+    ]
 
 
 # Jump hosts (ssh -J / ProxyJump)

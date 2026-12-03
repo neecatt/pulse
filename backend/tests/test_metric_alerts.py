@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -113,3 +114,32 @@ def test_too_few_points_are_not_judged() -> None:
 )
 def test_array_id(slurm_id: str, expected: str | None) -> None:
     assert array_id(slurm_id) == expected
+
+
+def test_plateau_never_outlasts_the_job() -> None:
+    # Points from days before the job started (another run's files) used to
+    # report "no improvement for 111h" a minute after a job began.
+    old = summarise([1.0] * 30, start=NOW - timedelta(days=4))
+    events = metric_alerts(
+        replace(JOB, start_time=NOW - timedelta(minutes=1)),
+        "loss",
+        old,
+        (),
+        MetricLatches(),
+        NOW,
+        diverge_percent=50,
+        plateau_minutes=60,
+    )
+    assert events == []
+    later = metric_alerts(
+        replace(JOB, start_time=NOW - timedelta(minutes=1)),
+        "loss",
+        old,
+        (),
+        MetricLatches(),
+        NOW + timedelta(hours=2),
+        diverge_percent=50,
+        plateau_minutes=60,
+    )
+    assert [e.kind for e in later] == [EventKind.JOB_PLATEAU]
+    assert "2h" in later[0].message and "99h" not in later[0].message

@@ -84,6 +84,9 @@ It's built to be easy to run and kind to clusters:
   - `*metric*.jsonl` and `*metric*.csv` logs;
   - `step=… loss=…`-style lines in the job's output;
   - hyperparameters from `hparams.yaml` and `config.*` (W&B's `config.yaml` included).
+- Jobs that share a project folder keep their metrics apart: a job reads files in a
+  folder named after its Slurm job id (`logs/%j/`) if it has one, never files in
+  another job's folder, and otherwise only metric files written since it started.
 - Files are read incrementally: each poll fetches only the bytes written since the last
   one, so a multi-gigabyte event file costs no more than a small one.
 - Charts with TensorBoard-style smoothing, log scale and a step or wall-clock axis,

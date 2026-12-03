@@ -32,7 +32,7 @@ from pulse.constants import (
     USER_KEYS_DIR,
 )
 from pulse.domain import JobState
-from pulse.metrics.discovery import classify
+from pulse.metrics.discovery import classify, own_files
 from pulse.net import is_public_ip
 from pulse.slurm.base import (
     AccountRef,
@@ -126,9 +126,13 @@ class SshSlurmClient:
         self._prune_caches()
         limit = asyncio.Semaphore(TELEMETRY_CONCURRENCY)
 
+        job_ids = [j.slurm_id for j in jobs]
+
         async def telemetry(job: SlurmJob) -> JobTelemetry:
             async with limit:
-                return await self._telemetry(conn, scope, job, cursors.get(job.slurm_id, {}))
+                return await self._telemetry(
+                    conn, scope, job, cursors.get(job.slurm_id, {}), job_ids
+                )
 
         async def final_output(job: SlurmJob) -> JobTelemetry:
             async with limit:
@@ -170,6 +174,7 @@ class SshSlurmClient:
         scope: str,
         job: SlurmJob,
         cursors: Mapping[str, int],
+        job_ids: Collection[str] = (),
     ) -> JobTelemetry:
         if not SAFE_JOB_ID.match(job.slurm_id):
             return JobTelemetry()
@@ -180,7 +185,7 @@ class SshSlurmClient:
             log_tail, log_mtime = await self._log_tail(conn, stdout)
             nodes = await self._node_usage(conn, cache_key, job)
             work_dir = _absolute(parse_scontrol_field(info, "WorkDir"))
-            files = await self._metric_files(conn, cache_key, work_dir, cursors)
+            files = await self._metric_files(conn, cache_key, work_dir, cursors, job, job_ids)
         except SlurmError as exc:
             logger.info("telemetry unavailable for job %s: %s", job.slurm_id, exc)
             return JobTelemetry()
@@ -229,11 +234,13 @@ class SshSlurmClient:
         cache_key: str,
         work_dir: str | None,
         cursors: Mapping[str, int],
+        job: SlurmJob,
+        job_ids: Collection[str],
     ) -> list[FileChunk]:
-        """New bytes of metric/config files under the job's working directory."""
+        """New bytes of the job's own metric/config files under its working directory."""
         if not work_dir:
             return []
-        found = await self._discover(conn, cache_key, work_dir)
+        found = await self._discover(conn, cache_key, work_dir, job, job_ids)
         reads = []  # (path, offset, size, max bytes)
         for path, size in found:
             offset = cursors.get(path, 0)
@@ -258,7 +265,12 @@ class SshSlurmClient:
         ]
 
     async def _discover(
-        self, conn: asyncssh.SSHClientConnection, cache_key: str, work_dir: str
+        self,
+        conn: asyncssh.SSHClientConnection,
+        cache_key: str,
+        work_dir: str,
+        job: SlurmJob,
+        job_ids: Collection[str],
     ) -> _Found:
         cached = self._discovery_cache.get(cache_key)
         if (
@@ -276,7 +288,7 @@ class SshSlurmClient:
             f"\\( {prune} \\) -prune -o -type f \\( {match} \\) "
             "-printf '%T@\\t%s\\t%p\\n' 2>/dev/null | sort -rn | head -200; true"
         )
-        found = select_files(await self._run(conn, command))
+        found = select_files(await self._run(conn, command), work_dir, job, job_ids)
         self._discovery_cache[cache_key] = (time.monotonic(), found)
         return found
 
@@ -414,21 +426,33 @@ class SshSlurmClient:
         return str(result.stdout or "")
 
 
-def select_files(find_output: str) -> _Found:
-    """Pick the newest metric and config files from ``find -printf '%T@\\t%s\\t%p\\n'``
-    output (already sorted newest first)."""
-    metrics: _Found = []
-    configs: _Found = []
+def select_files(
+    find_output: str, work_dir: str, job: SlurmJob, job_ids: Collection[str] = ()
+) -> _Found:
+    """Pick the job's own newest metric and config files from
+    ``find -printf '%T@\\t%s\\t%p\\n'`` output (already sorted newest first)."""
+    sizes: dict[str, int] = {}
+    found: list[tuple[float, str]] = []
     for line in find_output.splitlines():
         parts = line.split("\t", 2)
-        if len(parts) != 3 or not parts[1].isdigit():
+        if len(parts) != 3 or not parts[1].isdigit() or classify(parts[2]) is None:
             continue
-        kind = classify(parts[2])
+        try:
+            found.append((float(parts[0]), parts[2]))
+        except ValueError:
+            continue
+        sizes[parts[2]] = int(parts[1])
+    started = job.start_time.timestamp() if job.start_time else None
+    metrics: _Found = []
+    configs: _Found = []
+    for _, path in own_files(found, work_dir, job.slurm_id, started, job_ids):
         bucket, limit = (
-            (configs, MAX_CONFIG_FILES) if kind == "config" else (metrics, MAX_METRIC_FILES)
+            (configs, MAX_CONFIG_FILES)
+            if classify(path) == "config"
+            else (metrics, MAX_METRIC_FILES)
         )
-        if kind is not None and len(bucket) < limit:
-            bucket.append((parts[2], int(parts[1])))
+        if len(bucket) < limit:
+            bucket.append((path, sizes[path]))
     return metrics + configs
 
 

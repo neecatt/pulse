@@ -130,6 +130,27 @@ def test_agent_finds_the_same_files_as_the_server() -> None:
         "/a/n.txt",
     ):
         assert agent.classify(path) == discovery.classify(path), path
+    found = [
+        (900.0, "/w/logs/5046893/events.out.tfevents.1"),
+        (1050.0, "/w/logs/5126270/events.out.tfevents.2"),
+        (700.0, "/w/config.yaml"),
+        (990.0, "/w/metrics.jsonl"),
+        (100.0, "/w/old_metrics.jsonl"),
+        (1000.0, "/w/run_123_4/metrics.jsonl"),
+        (1000.0, "/w/run_123_45/metrics.jsonl"),
+    ]
+    for job_id, started, others in (
+        ("5130000", 1000.0, ["5046893", "5126270"]),
+        ("5126270", 1000.0, ["5046893"]),
+        ("123_4", 1000.0, ["123_45", "5046893"]),
+        ("123_45", None, ["123_4"]),
+        ("", None, []),
+    ):
+        assert agent.own_files(found, "/w", job_id, started, others) == discovery.own_files(
+            found, "/w", job_id, started, others
+        ), job_id
+    for name in ("START_SLACK_SECONDS", "MIN_JOB_ID_DIGITS"):
+        assert getattr(agent, name) == getattr(discovery, name), name
 
 
 def test_collect_sends_new_file_bytes_only(agent: ModuleType) -> None:
@@ -369,7 +390,7 @@ def test_report_budget_fits_the_servers_limit() -> None:
 def test_collect_keeps_reports_within_budget(
     agent: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    jobs = [(str(1000 + i), 1) for i in range(50)]
+    jobs = [(str(1000 + i), 1, None) for i in range(50)]
     monkeypatch.setattr(agent, "running_jobs", lambda sacct: list(jobs))
     monkeypatch.setattr(agent, "REPORT_BUDGET_BYTES", 1_000_000)
     big = {"log_tail": ["x" * 4000] * 40}  # ~160 KB per job

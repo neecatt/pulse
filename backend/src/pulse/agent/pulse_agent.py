@@ -20,6 +20,7 @@ import json
 import os
 import pwd
 import random
+import re
 import subprocess
 import sys
 import time
@@ -86,6 +87,8 @@ CONFIG_NAMES = (
     "params.json",
     "args.json",
 )
+START_SLACK_SECONDS = 120
+MIN_JOB_ID_DIGITS = 4
 DISCOVERY_SECONDS = 60  # walking shared filesystems is slow; don't repeat it often
 
 # Must match pulse.slurm.parsing.NODE_STATS_SCRIPT (the backend tests check this).
@@ -257,10 +260,16 @@ def collect(
     jobs = {}  # type: Dict[str, object]
     used = len(json.dumps(sacct))
     running = running_jobs(sacct)
+    job_ids = [line.split("|", 1)[0] for line in sacct.splitlines() if line]
     random.shuffle(running)  # with more jobs than fit, each still gets its turn
-    for job_id, nodes in running:
+    for job_id, nodes, started in running:
         telemetry = job_telemetry(
-            job_id, nodes if include_stats else 0, cursors.get(job_id, {}), discovered
+            job_id,
+            nodes if include_stats else 0,
+            cursors.get(job_id, {}),
+            discovered,
+            started,
+            job_ids,
         )
         size = len(json.dumps(telemetry))
         if used + size > REPORT_BUDGET_BYTES:
@@ -273,19 +282,26 @@ def collect(
     return payload
 
 
-def running_jobs(sacct: str) -> List[Tuple[str, int]]:
-    """(job id, node count) of running jobs."""
+def running_jobs(sacct: str) -> List[Tuple[str, int, Optional[float]]]:
+    """(job id, node count, start time) of running jobs."""
     jobs = []
     state_col = SACCT_FIELDS.index("State")
     nodes_col = SACCT_FIELDS.index("NNodes")
+    start_col = SACCT_FIELDS.index("Start")
     for line in sacct.splitlines():
         cols = line.split("|")
         if len(cols) != len(SACCT_FIELDS):
             continue
         state = (cols[state_col].split() or [""])[0]
         if state in ("RUNNING", "COMPLETING"):
-            nodes = cols[nodes_col]
-            jobs.append((cols[0], int(nodes) if nodes.isdigit() else 1))
+            nodes, start = cols[nodes_col], cols[start_col]
+            jobs.append(
+                (
+                    cols[0],
+                    int(nodes) if nodes.isdigit() else 1,
+                    float(start) if start.isdigit() else None,
+                )
+            )
     return jobs
 
 
@@ -326,6 +342,8 @@ def job_telemetry(
     stats_nodes: int,  # nodes to sample usage on; 0 skips sampling this time
     cursors: Dict[str, int],
     discovered: Dict[str, Tuple[float, List[str]]],
+    started: Optional[float] = None,
+    job_ids: Sequence[str] = (),
 ) -> Dict[str, object]:
     telemetry = {}  # type: Dict[str, object]
     try:
@@ -341,7 +359,10 @@ def job_telemetry(
     if work_dir:
         cached = discovered.get(job_id)
         if cached is None or time.monotonic() - cached[0] >= DISCOVERY_SECONDS:
-            cached = (time.monotonic(), find_metric_files(work_dir))
+            cached = (
+                time.monotonic(),
+                find_metric_files(work_dir, job_id, started, job_ids),
+            )
             discovered[job_id] = cached
         telemetry["files"] = read_chunks(cached[1], cursors)
     if stats_nodes:
@@ -387,8 +408,54 @@ def classify(path: str) -> Optional[str]:
     return None
 
 
-def find_metric_files(work_dir: str) -> List[str]:
-    """Newest metric files and config files under the job's working directory."""
+def folder_pattern(job_ids: Sequence[str]) -> Optional[Any]:
+    """Matches a folder named after any of these jobs (see pulse.metrics.discovery)."""
+    ids = sorted(
+        set(i for i in job_ids if re.match(r"^\d+(_\d+)?$", i) and len(i) >= MIN_JOB_ID_DIGITS),
+        key=len,
+        reverse=True,
+    )
+    if not ids:
+        return None
+    return re.compile(r"(?<!\d)(?:" + "|".join(re.escape(i) for i in ids) + r")(?![\d])")
+
+
+def own_files(
+    found: List[Tuple[float, str]],
+    work_dir: str,
+    job_id: str,
+    started: Optional[float],
+    other_jobs: Sequence[str],
+) -> List[Tuple[float, str]]:
+    """The files this job wrote; the same rules as pulse.metrics.discovery.own_files."""
+    root = work_dir.rstrip("/") + "/"
+
+    def folders(path: str) -> str:
+        return os.path.dirname(path[len(root) :] if path.startswith(root) else path)
+
+    mine = folder_pattern([job_id])
+    if mine is not None:
+        in_own = [f for f in found if mine.search(folders(f[1]))]
+        if in_own:
+            return in_own
+    others = folder_pattern([i for i in other_jobs if i != job_id])
+    return [
+        (mtime, path)
+        for mtime, path in found
+        if not (others and others.search(folders(path)))
+        and (
+            started is None or classify(path) == "config" or mtime >= started - START_SLACK_SECONDS
+        )
+    ]
+
+
+def find_metric_files(
+    work_dir: str,
+    job_id: str = "",
+    started: Optional[float] = None,
+    job_ids: Sequence[str] = (),
+) -> List[str]:
+    """The job's own newest metric files and config files under its working directory."""
     found = []  # type: List[Tuple[float, str]]
     base_depth = work_dir.rstrip(os.sep).count(os.sep)
     for root, dirs, files in os.walk(work_dir):
@@ -403,6 +470,7 @@ def find_metric_files(work_dir: str) -> List[str]:
                 with contextlib.suppress(OSError):
                     found.append((os.path.getmtime(path), path))
     found.sort(reverse=True)
+    found = own_files(found, work_dir, job_id, started, job_ids)
     metrics = [p for _, p in found if classify(p) != "config"][:MAX_METRIC_FILES]
     configs = [p for _, p in found if classify(p) == "config"][:MAX_CONFIG_FILES]
     return metrics + configs
