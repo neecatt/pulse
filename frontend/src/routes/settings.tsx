@@ -138,6 +138,7 @@ const ALERT_HINTS: Record<EventKind, string> = {
   job_nan: "Produces a NaN or infinite loss",
   job_diverging: "Loss climbs well above its best",
   job_plateau: "Loss stops improving",
+  job_overrun: "Trains too slowly to finish before its time limit",
 };
 
 const PUSH_STATUS_TEXT: Record<PushStatus, string> = {

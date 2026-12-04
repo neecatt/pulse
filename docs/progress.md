@@ -3,6 +3,22 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-04 — Finish forecast (`feat/finish-forecast`)
+
+- Running jobs that print `epoch a/b` get a forecast end of training
+  (`Job.finish_at`). The poller marks when the epoch moves on, keeping the first
+  and latest mark with the share done; the pace between them leaves out
+  start-up. With one mark it falls back to the pace since the job started.
+  Marks reset when the epoch goes backwards (a restart).
+- A new alert, "Won't finish in time" (`job_overrun`), fires once when the
+  measured pace needs more than the time limit plus 5%. It needs two marks, so a
+  slow start alone never triggers it.
+- Job rows show "done ~14:20" or "over limit" under the state; the job page says
+  when training should end, or how long it needs against its limit.
+- The simulated cluster gains `bert-pretrain`, which trains too slowly for its
+  8 h limit.
+- Step-only jobs (no `epoch a/b`) have no forecast yet.
+
 ## 2026-12-04 — Phone UX fixes (`fix/mobile-ux`)
 
 - Runs on phones: the run name stays pinned while the table scrolls sideways,

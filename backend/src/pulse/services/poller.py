@@ -25,10 +25,17 @@ from pulse.services.demo import remove_expired_guests
 from pulse.services.events import (
     DetectedEvent,
     MetricLatches,
+    format_duration,
     is_near_time_limit,
     is_stalled,
     metric_alerts,
     state_change_event,
+)
+from pulse.services.forecast import (
+    forecast_finish,
+    is_confident,
+    needs_more_time,
+    record_progress,
 )
 from pulse.services.notifier import Notifier
 from pulse.services.teams import (
@@ -279,13 +286,18 @@ class Poller:
                     tags=[],
                     metric_summary={},
                     node_stats={},
+                    progress={},
                 )
                 account.jobs.append(row)
             _copy_job_fields(row, slurm_job)
 
             telemetry = snapshot.telemetry.get(slurm_job.slurm_id)
             if telemetry is not None:
+                epoch_before = row.epoch
                 new_points.append((row, _record_telemetry(row, telemetry)))
+                row.progress = record_progress(row.progress or {}, epoch_before, row.epoch, now)
+            running = slurm_job.state is JobState.RUNNING
+            row.finish_at = forecast_finish(row.progress or {}, row.start_time) if running else None
 
             detected = self._detect(
                 row, slurm_job, previous_state, telemetry, now, monitoring, account.username
@@ -364,6 +376,19 @@ class Poller:
                     job.slurm_id,
                     EventKind.JOB_TIME_LIMIT,
                     f"{job.name} has used {used}% of its time limit",
+                )
+            )
+
+        needed = needs_more_time(job, row.finish_at)
+        if needed and not row.warned_overrun and is_confident(row.progress or {}):
+            row.warned_overrun = True
+            assert job.time_limit_s is not None
+            detected.append(
+                DetectedEvent(
+                    job.slurm_id,
+                    EventKind.JOB_OVERRUN,
+                    f"{job.name} won't finish in time: training needs about "
+                    f"{format_duration(needed)} of its {format_duration(job.time_limit_s)} limit",
                 )
             )
 

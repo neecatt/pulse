@@ -114,6 +114,7 @@ It's built to be easy to run and kind to clusters:
 | ------------------------------------ | -------------------------------------------------------------- |
 | Started, finished, failed, cancelled | The job's Slurm state changes                                  |
 | Near time limit                      | It has used 90% of its time limit (adjustable)                 |
+| Won't finish in time                 | At the pace of its epochs, training needs longer than its limit |
 | Stalled                              | Its output log hasn't changed for 15 minutes (adjustable)      |
 | Loss is NaN                          | The loss becomes NaN or infinite                               |
 | Diverging                            | The smoothed loss climbs 50% above its best value (adjustable) |

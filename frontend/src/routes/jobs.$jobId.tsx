@@ -11,12 +11,14 @@ import { ShareSwitches } from "@/components/ShareSwitches";
 import { Meter } from "@/components/Meter";
 import { ErrorNotice, LoadingRows, Section } from "@/components/Section";
 import { accountLabel } from "@/lib/accounts";
+import { jobForecast } from "@/lib/forecast";
 import { FAILURE_REASONS } from "@/lib/labels";
 import { latestStep, usageSummary } from "@/lib/metrics";
 import { StateBadge } from "@/components/StateBadge";
 import { cn } from "@/lib/utils";
 import {
   formatAgo,
+  formatClock,
   formatDateTime,
   formatDuration,
   formatNumber,
@@ -102,6 +104,7 @@ function JobDetailView({ job }: { job: JobDetail }) {
             </span>
           </div>
           <Meter value={job.time_used} />
+          <ForecastLine job={job} />
         </div>
       )}
 
@@ -165,6 +168,27 @@ function JobDetailView({ job }: { job: JobDetail }) {
         </Section>
       )}
     </>
+  );
+}
+
+/** When training should end at its pace so far, and whether it fits the time limit. */
+function ForecastLine({ job }: { job: JobDetail }) {
+  const forecast = jobForecast(job);
+  if (!forecast) return null;
+  if (forecast.fits === false && forecast.needed !== null) {
+    return (
+      <p className="text-xs text-fail">
+        Won't finish in time: at this pace training needs about {formatDuration(forecast.needed)} of
+        its {formatDuration(job.time_limit_s ?? 0)} limit.
+      </p>
+    );
+  }
+  return (
+    <p className="text-xs text-muted-foreground">
+      {forecast.remaining > 0
+        ? `Training should finish around ${formatClock(forecast.finishAt)}, in about ${formatDuration(forecast.remaining)}.`
+        : "Training should finish any minute."}
+    </p>
   );
 }
 

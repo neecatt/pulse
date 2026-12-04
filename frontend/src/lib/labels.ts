@@ -32,6 +32,7 @@ export const EVENT_LABELS: Record<EventKind, string> = {
   job_nan: "Loss became NaN",
   job_diverging: "Loss diverging",
   job_plateau: "Loss plateaued",
+  job_overrun: "Won't finish in time",
 };
 
 export const EVENT_STATE: Record<EventKind, JobState> = {
@@ -45,6 +46,7 @@ export const EVENT_STATE: Record<EventKind, JobState> = {
   job_nan: "FAILED",
   job_diverging: "FAILED",
   job_plateau: "PENDING",
+  job_overrun: "FAILED",
 };
 
 /** Slurm's reason for a failure, when its output doesn't say more. */
