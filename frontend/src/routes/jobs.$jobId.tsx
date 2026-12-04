@@ -1,7 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 
-import { useAccountMap, useJob, useJobMetrics, useMyTeams, useShareJob } from "@/api/queries";
+import {
+  useAccountMap,
+  useJob,
+  useJobMetrics,
+  useMyTeams,
+  usePreferences,
+  useShareJob,
+} from "@/api/queries";
 import type { Account, JobDetail } from "@/api/types";
 import { HparamsTable } from "@/components/HparamsTable";
 import { JobNotes, SharedJobNotes } from "@/components/JobNotes";
@@ -108,6 +115,8 @@ function JobDetailView({ job }: { job: JobDetail }) {
         </div>
       )}
 
+      {running && job.idle_gpus > 0 && <IdleGpuCard job={job} own={!account?.owner} />}
+
       <section className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
         {stats.map(([label, value]) => (
           <div key={label} className="min-w-0 bg-surface p-4">
@@ -168,6 +177,27 @@ function JobDetailView({ job }: { job: JobDetail }) {
         </Section>
       )}
     </>
+  );
+}
+
+/** GPUs the job holds but hasn't used for the owner's idle window. */
+function IdleGpuCard({ job, own }: { job: JobDetail; own: boolean }) {
+  // The window is the owner's setting; a teammate's own setting would mislead.
+  const window = usePreferences().data?.monitoring.idle_gpu_minutes;
+  const minutes = own ? window : undefined;
+  const all = job.idle_gpus >= job.gpus;
+  return (
+    <section className="rounded-lg border border-fail/40 bg-fail/5 p-4 text-sm">
+      <p>
+        {all ? `All ${job.gpus}` : `${job.idle_gpus} of ${job.gpus}`} GPUs unused
+        {minutes ? ` for ${minutes}+ minutes` : ""}.
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {all
+          ? "The job may be hung, or still loading data. If it's stuck, cancelling it frees the GPUs."
+          : "The code may use fewer GPUs than the job asked for. Asking for fewer next time frees them for others and can shorten the queue wait."}
+      </p>
+    </section>
   );
 }
 

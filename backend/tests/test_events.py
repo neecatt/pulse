@@ -2,12 +2,14 @@ from datetime import UTC, datetime, timedelta
 
 from pulse.domain import EventKind, JobState
 from pulse.services.events import (
+    count_idle_gpus,
     format_duration,
     is_near_time_limit,
     is_stalled,
     state_change_event,
+    track_idle_gpus,
 )
-from pulse.slurm.base import JobTelemetry, SlurmJob
+from pulse.slurm.base import JobTelemetry, NodeStats, SlurmJob
 
 
 def job(state: JobState, **kwargs: object) -> SlurmJob:
@@ -71,3 +73,21 @@ def test_is_stalled() -> None:
 def test_format_duration() -> None:
     assert format_duration(59) == "0m"
     assert format_duration(3 * 3600 + 5 * 60) == "3h 05m"
+
+
+def gpus(*utils: float) -> dict[str, NodeStats]:
+    return {"gpu1": {"cpu": 50.0, "mem": 40.0, "gpus": [{"util": u, "mem": 50.0} for u in utils]}}
+
+
+def test_idle_gpus_are_tracked_one_by_one() -> None:
+    now = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    since = track_idle_gpus({}, gpus(97, 0), now)
+    assert since == {"gpu1/1": now.isoformat()}
+
+    # Still idle: it keeps the time it went idle.
+    later = now + timedelta(minutes=25)
+    assert track_idle_gpus(since, gpus(97, 0), later) == since
+    assert count_idle_gpus(since, later, timedelta(minutes=20)) == 1
+    assert count_idle_gpus(since, later, timedelta(minutes=30)) == 0
+    # One busy reading resets it.
+    assert track_idle_gpus(since, gpus(97, 60), later) == {}

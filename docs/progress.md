@@ -3,6 +3,22 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-04 — Unused GPU alert (`feat/idle-gpu-alert`)
+
+- Each GPU of a running job is tracked on its own (`Job.gpu_idle_since`, keyed
+  `node/index`): it counts as idle while every reading is below 5% use, and one
+  busy reading resets it. Averages would hide the common waste, a job that asks
+  for 4 GPUs and uses one.
+- "GPUs unused" (`job_idle_gpu`) fires once when any GPU stays idle for the
+  user's window (new setting, default 20 min, `PULSE_IDLE_GPU_MINUTES`), and
+  re-arms once they're all busy again. The message counts them: "6 of 8 GPUs
+  unused for 20+ minutes".
+- Job rows show "4 GPUs unused" under the state; the job page explains the
+  likely cause: all idle (hung or loading data) or some idle (asked for more
+  than the code uses).
+- The simulated `diffusion-ft` now uses one GPU per node; the hung `rl-ppo`
+  shows the all-idle case.
+
 ## 2026-12-04 — Finish forecast (`feat/finish-forecast`)
 
 - Running jobs that print `epoch a/b` get a forecast end of training

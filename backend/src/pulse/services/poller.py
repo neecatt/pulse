@@ -25,11 +25,13 @@ from pulse.services.demo import remove_expired_guests
 from pulse.services.events import (
     DetectedEvent,
     MetricLatches,
+    count_idle_gpus,
     format_duration,
     is_near_time_limit,
     is_stalled,
     metric_alerts,
     state_change_event,
+    track_idle_gpus,
 )
 from pulse.services.forecast import (
     forecast_finish,
@@ -287,6 +289,7 @@ class Poller:
                     metric_summary={},
                     node_stats={},
                     progress={},
+                    gpu_idle_since={},
                 )
                 account.jobs.append(row)
             _copy_job_fields(row, slurm_job)
@@ -297,6 +300,10 @@ class Poller:
                 new_points.append((row, _record_telemetry(row, telemetry)))
                 row.progress = record_progress(row.progress or {}, epoch_before, row.epoch, now)
             running = slurm_job.state is JobState.RUNNING
+            if not running:
+                row.gpu_idle_since = {}
+            elif telemetry is not None and telemetry.nodes:  # GPUs are sampled now and then
+                row.gpu_idle_since = track_idle_gpus(row.gpu_idle_since or {}, telemetry.nodes, now)
             row.finish_at = forecast_finish(row.progress or {}, row.start_time) if running else None
 
             detected = self._detect(
@@ -391,6 +398,22 @@ class Poller:
                     f"{format_duration(needed)} of its {format_duration(job.time_limit_s)} limit",
                 )
             )
+
+        idle_minutes = monitoring.idle_gpu_minutes
+        row.idle_gpus = count_idle_gpus(
+            row.gpu_idle_since or {}, now, timedelta(minutes=idle_minutes)
+        )
+        if row.idle_gpus and not row.warned_idle_gpu:
+            total = job.gpus or len(row.gpu_idle_since or {})
+            detected.append(
+                DetectedEvent(
+                    job.slurm_id,
+                    EventKind.JOB_IDLE_GPU,
+                    f"{job.name}: {row.idle_gpus} of {total} GPUs unused "
+                    f"for {idle_minutes}+ minutes",
+                )
+            )
+        row.warned_idle_gpu = row.idle_gpus > 0
 
         running = job.state is JobState.RUNNING
         if running and telemetry is not None and telemetry.log_updated_at is not None:

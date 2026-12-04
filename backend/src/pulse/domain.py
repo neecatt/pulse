@@ -37,6 +37,8 @@ class EventKind(StrEnum):
     JOB_PLATEAU = "job_plateau"
     # Training won't finish before the time limit at its current pace.
     JOB_OVERRUN = "job_overrun"
+    # GPUs the job holds have sat unused (hung, or asked for more than it uses).
+    JOB_IDLE_GPU = "job_idle_gpu"
 
 
 def resolve_alerts(stored: Mapping[str, bool]) -> dict[EventKind, bool]:

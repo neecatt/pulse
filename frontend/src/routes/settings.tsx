@@ -139,6 +139,7 @@ const ALERT_HINTS: Record<EventKind, string> = {
   job_diverging: "Loss climbs well above its best",
   job_plateau: "Loss stops improving",
   job_overrun: "Trains too slowly to finish before its time limit",
+  job_idle_gpu: "Holds GPUs it isn't using",
 };
 
 const PUSH_STATUS_TEXT: Record<PushStatus, string> = {
@@ -279,6 +280,16 @@ const MONITORING_CHOICES: Choice<keyof Monitoring>[] = [
       { value: 30, label: "30 min" },
       { value: 60, label: "1 h" },
       { value: 180, label: "3 h" },
+    ],
+  },
+  {
+    key: "idle_gpu_minutes",
+    label: "GPUs unused after",
+    hint: "A running job's GPU below 5% use for this long",
+    options: [
+      { value: 10, label: "10 min" },
+      { value: 20, label: "20 min" },
+      { value: 60, label: "1 h" },
     ],
   },
 ];

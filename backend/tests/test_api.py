@@ -149,6 +149,7 @@ async def test_monitoring_preferences(client: AsyncClient) -> None:
         "time_limit_warning_percent": 90,
         "diverge_percent": 50,
         "plateau_minutes": 60,
+        "idle_gpu_minutes": 20,
     }
 
     body = {"monitoring": {"stall_minutes": 30, "time_limit_warning_percent": 80}}

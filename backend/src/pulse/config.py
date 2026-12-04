@@ -89,6 +89,7 @@ class Settings(BaseSettings):
     time_limit_warning_ratio: float = 0.9
     diverge_percent: int = 50  # smoothed loss this far above its best
     plateau_minutes: int = 60  # no new best loss for this long
+    idle_gpu_minutes: int = 20  # a GPU of a running job unused for this long
 
     # Web Push. Unset: Pulse generates a key pair in data_dir on first start.
     vapid_public_key: str | None = None

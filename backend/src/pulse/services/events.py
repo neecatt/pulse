@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from pulse.constants import MIN_POINTS_FOR_ALERTS
+from pulse.constants import IDLE_GPU_UTIL_PERCENT, MIN_POINTS_FOR_ALERTS
 from pulse.domain import EventKind, JobState
-from pulse.slurm.base import JobTelemetry, SlurmJob
+from pulse.slurm.base import JobTelemetry, NodeStats, SlurmJob
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +72,24 @@ def is_stalled(telemetry: JobTelemetry | None, now: datetime, stall_after: timed
         and telemetry.log_updated_at is not None
         and now - telemetry.log_updated_at >= stall_after
     )
+
+
+def track_idle_gpus(
+    since: dict[str, str], nodes: dict[str, NodeStats], now: datetime
+) -> dict[str, str]:
+    """When each GPU went idle, kept for as long as every reading says it still is."""
+    idle: dict[str, str] = {}
+    for node, stats in nodes.items():
+        for index, gpu in enumerate(stats["gpus"]):
+            if gpu["util"] < IDLE_GPU_UTIL_PERCENT:
+                key = f"{node}/{index}"
+                idle[key] = since.get(key, now.isoformat())
+    return idle
+
+
+def count_idle_gpus(since: dict[str, str], now: datetime, window: timedelta) -> int:
+    """GPUs idle for at least ``window``."""
+    return sum(now - datetime.fromisoformat(t) >= window for t in since.values())
 
 
 def format_duration(seconds: int) -> str:

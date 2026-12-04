@@ -177,3 +177,6 @@ PASSKEY_MAX_PER_USER = 20
 SCRYPT_N = 2**14
 SCRYPT_R = 8
 SCRYPT_P = 1
+
+# A GPU below this utilisation in every reading counts as idle.
+IDLE_GPU_UTIL_PERCENT = 5
