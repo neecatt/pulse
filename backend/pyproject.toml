@@ -1,6 +1,6 @@
 [project]
 name = "pulse-backend"
-version = "0.3.8"
+version = "0.3.9"
 description = "API, Slurm poller and push notifier for the Pulse HPC monitor."
 readme = "README.md"
 license = "MIT"
