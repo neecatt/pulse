@@ -3,6 +3,22 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-05 — Cancel a job (`feat/cancel-job`)
+
+- `POST /api/jobs/{id}/cancel` (owner only, queued or running jobs) runs
+  `scancel` through `SlurmClient.cancel`: over SSH with the id checked against
+  `SAFE_JOB_ID`, or on the simulated cluster, which remembers the cancel so the
+  demo job ends as CANCELLED. Then it triggers a poll, so the new state and the
+  usual "was cancelled" alert arrive within seconds.
+- Agent accounts: the request is stored (`Job.cancel_requested_at`) and listed
+  in the next report's ack (`cancel`); the agent runs `scancel` on ids that pass
+  its own `SAFE_JOB_ID` check. Requests clear when the job ends, or after
+  10 minutes (`CANCEL_REQUEST_SECONDS`).
+- Job page: a "Cancel job" button for the owner, with a confirmation whose
+  buttons can't be confused ("Keep running" / "Cancel job"). It shows
+  "Cancelling…" until Slurm reports the job ended.
+- The docs no longer call Pulse read-only; they name this one write.
+
 ## 2026-12-04 — Queue start estimates (`feat/queue-start`)
 
 - While an account has pending jobs, each poll also runs one

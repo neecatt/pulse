@@ -64,11 +64,14 @@ falls short.
   bulk. A passkey sign-up creates the account only after the passkey verifies.
   A passkey-only account can add a first password only within 10 minutes of
   signing in, so a stolen session can't be turned into a lasting password.
-- **Clusters.** By default, Pulse runs read-only Slurm commands with its own key and pins
+- **Clusters.** By default, Pulse runs Slurm commands that only read, with its own key, and pins
   each server's host key on first connect. It ignores `~/.ssh/config` and any
   SSH agent. Values from the cluster are quoted, and paths must be absolute
   before they reach a command. The agent runs no shell, reads only files it
   found itself (no symlinks), and sends raw output for the server to parse.
+  The one write is cancelling a job: only its owner can (never teammates), after
+  a confirmation, and only `scancel <job id>` runs, with the id checked against
+  `SAFE_JOB_ID` on the server and again by the agent, which runs no shell.
 - **Optional assistants** are off by default. Only an owned, real direct SSH
   account can run Codex's app-server or Claude Code's headless mode; demo
   guests, shared accounts and reporting agents cannot. Opening a connection

@@ -263,6 +263,7 @@ export const api = {
       request<JobDetail>(`/jobs/${id}`, { method: "PATCH", body: json(body) }),
     share: (id: number, teamId: number, shared: boolean) =>
       request<void>(`/jobs/${id}/shares/${teamId}`, { method: shared ? "PUT" : "DELETE" }),
+    cancel: (id: number) => request<JobDetail>(`/jobs/${id}/cancel`, { method: "POST" }),
   },
   runs: {
     list: (arrayId?: string) => request<Run[]>(`/runs${query({ array_id: arrayId })}`),

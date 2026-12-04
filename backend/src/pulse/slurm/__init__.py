@@ -61,6 +61,9 @@ class WithSimulated:
     ) -> AccountSnapshot:
         return await self._for(account).snapshot(account, cursors, ended)
 
+    async def cancel(self, account: AccountRef, slurm_id: str) -> None:
+        await self._for(account).cancel(account, slurm_id)
+
     async def close(self) -> None:
         await self._real.close()
         await self._simulated.close()

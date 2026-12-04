@@ -7,6 +7,8 @@ export interface ConfirmOptions {
   description: string;
   /** The confirm button's label: say what happens, e.g. "Delete team". */
   action: string;
+  /** The dismiss button's label, when "Cancel" would be ambiguous. */
+  dismiss?: string;
   /** Destructive actions get a red confirm button. */
   danger?: boolean;
   onConfirm: () => void;
@@ -40,7 +42,7 @@ export function ConfirmDialog({
       </div>
       <div className="flex justify-end gap-2 border-t px-5 py-3">
         <Button variant="ghost" autoFocus onClick={() => ref.current?.close()}>
-          Cancel
+          {options.dismiss ?? "Cancel"}
         </Button>
         <Button
           variant={options.danger ? "destructive" : "primary"}

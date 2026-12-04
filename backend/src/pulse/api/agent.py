@@ -11,7 +11,7 @@ from pulse.metrics.ingest import load_cursors
 from pulse.models import Account, User
 from pulse.schemas import AgentReport, AgentReportAck
 from pulse.services.agent_reports import snapshot_from_report
-from pulse.services.poller import load_ended
+from pulse.services.poller import load_cancels, load_ended
 from pulse.services.teams import audience
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -50,4 +50,7 @@ async def agent_report(
     async with services.sessions() as fresh:
         cursors = await load_cursors(fresh, account_id)
         ended = await load_ended(fresh, account_id, services.clock())
-    return AgentReportAck(next_report_in=next_report_in, cursors=cursors, ended=ended)
+        cancel = await load_cancels(fresh, account_id)
+    return AgentReportAck(
+        next_report_in=next_report_in, cursors=cursors, ended=ended, cancel=cancel
+    )

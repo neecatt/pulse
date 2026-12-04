@@ -26,6 +26,7 @@ from pulse.services.teams import (
     team_member_ids,
     visible_jobs,
 )
+from pulse.slurm import SlurmError
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -129,6 +130,29 @@ async def update_job(
     if body.tags is not None:
         job.tags = list(dict.fromkeys(body.tags))  # dedupe, keep order
     await session.commit()
+    return await get_job(job_id, session, user)
+
+
+@router.post("/{job_id}/cancel")
+async def cancel_job(
+    job_id: int, session: SessionDep, user: CurrentUser, services: ServicesDep
+) -> JobDetailOut:
+    """Cancel a queued or running job (scancel). Only the account's owner can."""
+    job = await _get_owned_job(session, user, job_id)
+    if job.state not in (JobState.PENDING, JobState.RUNNING):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This job has already ended.")
+    account = await session.get(Account, job.account_id)
+    assert account is not None  # checked by _get_owned_job
+    job.cancel_requested_at = services.clock()
+    if account.connection != "agent":  # the agent runs scancel after its next report
+        try:
+            await services.slurm.cancel(account.ref(public_only=not user.is_admin), job.slurm_id)
+        except SlurmError as exc:
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY, f"Couldn't cancel {job.name}: {exc}"
+            ) from exc
+    await session.commit()
+    services.poller.trigger()  # show the cancelled state as soon as Slurm reports it
     return await get_job(job_id, session, user)
 
 

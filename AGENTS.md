@@ -149,7 +149,9 @@ Run lint, types, and tests for every package you touched before committing.
   Keep it dumb: it ships raw `sacct`/`squeue`/`scontrol`/log/`nvidia-smi` output (and,
   once, the final stdout/stderr of each newly failed job) to
   `POST /api/agent/report` and the server does all the parsing (`SACCT_FIELDS`
-  must match `slurm/parsing.py`; a test enforces this). Don't use syntax or
+  must match `slurm/parsing.py`; a test enforces this). Its only write is
+  `scancel` for job ids the server lists in `AgentReportAck.cancel` (owner's
+  Cancel job), checked against its copy of `SAFE_JOB_ID`. Don't use syntax or
   stdlib features newer than 3.6 in that file.
 - `pulse/metrics/` reads training metrics from files jobs already write, so
   users never change their code: TensorBoard event files (a hand-written

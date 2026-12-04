@@ -351,6 +351,8 @@ class AgentReportAck(BaseModel):
     cursors: dict[str, dict[str, int]] = {}
     # Failed jobs whose final output is already read; the agent skips them.
     ended: list[str] = []
+    # Jobs the owner asked to cancel; the agent runs scancel on them.
+    cancel: list[str] = []
 
 
 class SetupInfo(BaseModel):
@@ -387,6 +389,8 @@ class JobOut(ORMModel):
     finish_at: datetime | None = None
     # GPUs that have sat unused for the owner's idle window; running jobs only.
     idle_gpus: int = 0
+    # Set from the owner's cancel request until the job ends.
+    cancel_requested_at: datetime | None = None
     last_loss: float | None
     gpu_util: float | None
     gpu_mem: float | None

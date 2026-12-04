@@ -134,6 +134,8 @@ class MockSlurmClient:
     def __init__(self, clock: Clock | None = None) -> None:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._epoch = self._clock()
+        # When each job was cancelled, keyed by account and job id.
+        self._cancelled: dict[tuple[str, str], datetime] = {}
 
     def public_key_for(self, user_id: int) -> str | None:
         return None
@@ -145,6 +147,14 @@ class MockSlurmClient:
 
     async def close(self) -> None:
         return None
+
+    async def cancel(self, account: AccountRef, slurm_id: str) -> None:
+        await self.check(account)
+        now = self._clock()
+        # A job cancelled before the lookback has dropped out of the listing.
+        for key in [k for k, at in self._cancelled.items() if at < now - LOOKBACK]:
+            del self._cancelled[key]
+        self._cancelled.setdefault((_scope(account), slurm_id), now)
 
     async def snapshot(
         self, account: AccountRef, cursors: Cursors, ended: Collection[str] = ()
@@ -163,7 +173,8 @@ class MockSlurmClient:
                 slurm_id = str(1_000_000 + seed % 8_000_000 + index)
             else:
                 slurm_id = f"{array_base}_{script.array_task}"
-            job = self._job_at(script, slurm_id, now, epoch)
+            cancelled = self._cancelled.get((_scope(account), slurm_id))
+            job = self._job_at(script, slurm_id, now, epoch, cancelled)
             if job is None:
                 continue
             jobs.append(job)
@@ -185,11 +196,20 @@ class MockSlurmClient:
         return [*_SCRIPT, *_SWEEP, *sweeps]
 
     def _job_at(
-        self, s: _ScriptedJob, slurm_id: str, now: datetime, epoch: datetime
+        self,
+        s: _ScriptedJob,
+        slurm_id: str,
+        now: datetime,
+        epoch: datetime,
+        cancelled: datetime | None = None,
     ) -> SlurmJob | None:
         submit = epoch + timedelta(seconds=s.offset)
         start = submit + timedelta(seconds=s.wait_s)
         end = start + timedelta(seconds=s.run_s)
+        outcome, reason, exit_code = s.outcome, s.reason, s.exit_code
+        if cancelled is not None and cancelled < end:
+            start = min(start, cancelled)
+            end, outcome, reason, exit_code = cancelled, JobState.CANCELLED, None, 0
         if now < submit or end < now - LOOKBACK:
             return None
         if now < start:
@@ -197,14 +217,14 @@ class MockSlurmClient:
         elif now < end:
             state, elapsed = JobState.RUNNING, int((now - start).total_seconds())
         else:
-            state, elapsed = s.outcome, s.run_s
+            state, elapsed = outcome, int((end - start).total_seconds())
         started = state is not JobState.PENDING
         return SlurmJob(
             slurm_id=slurm_id,
             name=s.name,
             partition=s.partition,
             state=state,
-            reason=s.reason if state.is_terminal else ("Priority" if not started else None),
+            reason=reason if state.is_terminal else ("Priority" if not started else None),
             nodes=s.nodes,
             gpus=s.gpus,
             node_list=_node_range(slurm_id, s.nodes) if started else None,
@@ -213,7 +233,7 @@ class MockSlurmClient:
             end_time=end if state.is_terminal else None,
             time_limit_s=s.limit_s,
             elapsed_s=elapsed,
-            exit_code=s.exit_code if state.is_terminal else None,
+            exit_code=exit_code if state.is_terminal else None,
             array_id=slurm_id.split("_")[0] if s.array_task is not None else None,
             expected_start=None if started else start,
         )
@@ -251,6 +271,10 @@ class MockSlurmClient:
             log_updated_at=job.start_time + timedelta(seconds=live_s) if frozen else now,
             files=files,
         )
+
+
+def _scope(account: AccountRef) -> str:
+    return f"{account.owner_id}:{account.username}@{account.host}:{account.simulated_since}"
 
 
 def _final_output(job: SlurmJob) -> JobTelemetry:

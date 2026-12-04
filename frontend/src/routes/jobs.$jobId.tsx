@@ -5,6 +5,7 @@ import {
   useAccountMap,
   useJob,
   useJobMetrics,
+  useCancelJob,
   useMyTeams,
   usePreferences,
   useShareJob,
@@ -14,6 +15,7 @@ import { HparamsTable } from "@/components/HparamsTable";
 import { JobNotes, SharedJobNotes } from "@/components/JobNotes";
 import { MetricsPanel } from "@/components/MetricsPanel";
 import { NodeUsage } from "@/components/NodeUsage";
+import { Button } from "@/components/Button";
 import { ShareSwitches } from "@/components/ShareSwitches";
 import { Meter } from "@/components/Meter";
 import { ErrorNotice, LoadingRows, Section } from "@/components/Section";
@@ -23,6 +25,7 @@ import { FAILURE_REASONS } from "@/lib/labels";
 import { latestStep, usageSummary } from "@/lib/metrics";
 import { pendingReason, untilStart } from "@/lib/queue";
 import { StateBadge } from "@/components/StateBadge";
+import { useConfirm } from "@/hooks/use-confirm";
 import { cn } from "@/lib/utils";
 import {
   formatAgo,
@@ -98,7 +101,12 @@ function JobDetailView({ job }: { job: JobDetail }) {
           <div className="font-mono text-xs text-muted-foreground">#{job.slurm_id}</div>
           <h1 className="truncate text-2xl font-medium tracking-tight">{job.name}</h1>
         </div>
-        <StateBadge state={job.state} />
+        <div className="flex items-center gap-3">
+          {account && !account.owner && (
+            <CancelJob job={job} agent={account.connection === "agent"} />
+          )}
+          <StateBadge state={job.state} />
+        </div>
       </header>
 
       {job.state === "FAILED" && <FailureCard job={job} />}
@@ -179,6 +187,45 @@ function JobDetailView({ job }: { job: JobDetail }) {
         </Section>
       )}
     </>
+  );
+}
+
+/** Cancel a queued or running job, after a confirmation. Owners only. */
+function CancelJob({ job, agent }: { job: JobDetail; agent: boolean }) {
+  const cancel = useCancelJob(job.id);
+  const confirm = useConfirm();
+  if (job.state !== "PENDING" && job.state !== "RUNNING") return null;
+  if (job.cancel_requested_at) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        {agent ? "Cancelling at the agent's next report…" : "Cancelling…"}
+      </span>
+    );
+  }
+  const running = job.state === "RUNNING";
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Button
+        variant="danger"
+        disabled={cancel.isPending}
+        onClick={() =>
+          confirm.ask({
+            title: `Cancel ${job.name}?`,
+            description: running
+              ? "Slurm stops it now. Anything it hasn't saved is lost, and its nodes go back to the queue."
+              : "It leaves the queue without running.",
+            action: "Cancel job",
+            dismiss: running ? "Keep running" : "Keep queued",
+            danger: true,
+            onConfirm: () => cancel.mutate(),
+          })
+        }
+      >
+        {cancel.isPending ? "Cancelling…" : "Cancel job"}
+      </Button>
+      {cancel.error && <span className="text-xs text-fail">{cancel.error.message}</span>}
+      {confirm.dialog}
+    </div>
   );
 }
 
