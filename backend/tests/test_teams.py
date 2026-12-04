@@ -109,6 +109,7 @@ async def test_members_cannot_change_anything(
 
     writes = [
         member.patch(f"/api/jobs/{job_id}", json={"note": "mine now"}),
+        member.post(f"/api/jobs/{job_id}/cancel"),
         member.delete(f"/api/accounts/{account_id}/shares/{await team_id(client)}"),
         member.put(f"/api/accounts/{account_id}/shares/{await team_id(client)}"),
         member.delete(f"/api/accounts/{account_id}"),

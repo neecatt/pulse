@@ -139,5 +139,8 @@ class SlurmClient(Protocol):
         output read once (see ``parsing.failures_to_read``).
         """
 
+    async def cancel(self, account: AccountRef, slurm_id: str) -> None:
+        """Cancel one of the account's jobs (scancel). Raises SlurmError if it can't."""
+
     async def close(self) -> None:
         """Release connections."""

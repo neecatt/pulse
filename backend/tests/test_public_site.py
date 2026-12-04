@@ -41,6 +41,9 @@ class RealClusters:
         self.reached.append(account.host)
         return AccountSnapshot(jobs=[], telemetry={})
 
+    async def cancel(self, account: AccountRef, slurm_id: str) -> None:
+        self.reached.append(account.host)
+
     async def close(self) -> None:
         return None
 
@@ -85,8 +88,11 @@ async def test_a_guest_gets_simulated_clusters_and_never_reaches_real_ones(
         assert added.status_code == 201
         assert (await guest.post(f"/api/accounts/{added.json()['id']}/check")).json()["ok"]
         await services.poller.poll_all()
+        running = next(j for j in (await guest.get("/api/jobs")).json() if j["state"] == "RUNNING")
+        assert (await guest.post(f"/api/jobs/{running['id']}/cancel")).status_code == 200
         clock.advance(600)
         await services.poller.poll_all()
+        assert (await guest.get(f"/api/jobs/{running['id']}")).json()["state"] == "CANCELLED"
         assert real.reached == []
         jobs = (await guest.get("/api/jobs")).json()
         assert {j["state"] for j in jobs} >= {"RUNNING", "PENDING"}  # a live story at once

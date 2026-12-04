@@ -111,6 +111,26 @@ async def test_job_notes_and_tags(client: AsyncClient, services: Services) -> No
     assert too_long.status_code == 422
 
 
+async def test_owner_cancels_a_job(client: AsyncClient, services: Services) -> None:
+    account = await add_account(client)
+    await services.poller.poll_account(account["id"])
+    jobs = (await client.get("/api/jobs")).json()
+    running = next(j for j in jobs if j["state"] == "RUNNING")
+
+    cancelling = (await client.post(f"/api/jobs/{running['id']}/cancel")).json()
+    assert cancelling["cancel_requested_at"] is not None
+    await services.poller.poll_account(account["id"])
+    cancelled = (await client.get(f"/api/jobs/{running['id']}")).json()
+    assert cancelled["state"] == "CANCELLED"
+    assert cancelled["cancel_requested_at"] is None
+    events = (await client.get("/api/events")).json()
+    assert any(e["kind"] == "job_cancelled" and e["job_id"] == running["id"] for e in events)
+
+    again = await client.post(f"/api/jobs/{running['id']}/cancel")
+    assert again.status_code == 409
+    assert again.json()["detail"] == "This job has already ended."
+
+
 async def test_poll_records_error_for_unreachable_account(
     client: AsyncClient, services: Services
 ) -> None:

@@ -152,6 +152,12 @@ class SshSlurmClient:
             host_keys=keys,
         )
 
+    async def cancel(self, account: AccountRef, slurm_id: str) -> None:
+        if not SAFE_JOB_ID.match(slurm_id):
+            raise SlurmError(f"Not a Slurm job id: {slurm_id!r}")
+        conn, _ = await self._connect(account)
+        await self._run(conn, f"scancel {shlex.quote(slurm_id)}")
+
     async def close(self) -> None:
         conns, self._conns = list(self._conns.values()), {}
         for conn in conns:

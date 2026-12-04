@@ -180,3 +180,7 @@ SCRYPT_P = 1
 
 # A GPU below this utilisation in every reading counts as idle.
 IDLE_GPU_UTIL_PERCENT = 5
+
+# A cancel request that hasn't stopped the job by then is dropped (the agent
+# stops retrying scancel and the job page stops saying "Cancelling").
+CANCEL_REQUEST_SECONDS = 10 * 60

@@ -38,6 +38,8 @@ def fake_slurm(process: asyncssh.SSHServerProcess[str]) -> None:
         process.stdout.write("slurm 24.05.1\n")
     elif "sacct -X" in command:
         process.stdout.write(SACCT_OUTPUT)
+    elif command.startswith("scancel "):
+        process.stdout.write("")
     elif "squeue" in command:
         process.stdout.write("4242|1767290400|Resources\n")
     elif command.startswith("scontrol show job"):
@@ -183,6 +185,14 @@ async def test_pending_jobs_get_squeue_start_estimates(
     (job,) = (await client.snapshot(cluster.account(), {})).jobs
     assert job.expected_start == datetime.fromtimestamp(1767290400, UTC)
     assert job.reason == "Resources"
+
+
+async def test_cancel_runs_scancel_on_safe_ids_only(
+    client: SshSlurmClient, cluster: FakeCluster
+) -> None:
+    await client.cancel(cluster.account(), "4242")
+    with pytest.raises(SlurmError, match="Not a Slurm job id"):
+        await client.cancel(cluster.account(), "4242; reboot")
 
 
 async def test_connection_is_reused_across_polls(

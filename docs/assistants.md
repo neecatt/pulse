@@ -86,7 +86,8 @@ links are likewise available only to the Pulse session that opened them.
 
 Only the owner of a real direct SSH account can connect or read its assistant
 history. Shared team accounts, demo guests and simulated clusters cannot. The
-login-node reporting agent remains one-way and read-only. Pulse reuses its
+login-node reporting agent stays one-way: it only reads, apart from running
+`scancel` on jobs their owner cancelled in Pulse. Pulse reuses its
 per-user SSH key, host pins, public-address checks and jump-host connection.
 
 The activity list records who connected, resumed a chat, sent a prompt,

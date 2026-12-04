@@ -23,7 +23,7 @@ from pulse.config import Settings
 from pulse.main import create_app
 from pulse.metrics import discovery
 from pulse.services.container import Services
-from pulse.slurm.parsing import NODE_STATS_SCRIPT, SACCT_FIELDS, SQUEUE_FORMAT
+from pulse.slurm.parsing import NODE_STATS_SCRIPT, SACCT_FIELDS, SAFE_JOB_ID, SQUEUE_FORMAT
 from tests.conftest import ADMIN, FakeClock
 
 ACCOUNT = {"username": "alice", "host": "login.secure-hpc.example.org", "connection": "agent"}
@@ -102,6 +102,7 @@ def test_agent_requests_the_columns_the_server_parses() -> None:
 
 def test_agent_asks_squeue_for_what_the_server_parses() -> None:
     assert load_agent().SQUEUE_FORMAT == SQUEUE_FORMAT
+    assert load_agent().SAFE_JOB_ID.pattern == SAFE_JOB_ID.pattern
 
 
 def test_agent_samples_nodes_with_the_server_script() -> None:
@@ -277,6 +278,24 @@ async def test_reports_feed_jobs_events_and_status(
         headers=auth,
     )
     assert "boom" in (await client.get("/api/accounts")).json()[0]["last_error"]
+
+
+async def test_agent_cancels_what_the_owner_cancelled(
+    client: AsyncClient, agent: ModuleType, tmp_path: Path
+) -> None:
+    _, token = await create_agent_account(client)
+    auth = {"Authorization": f"Bearer {token}"}
+    await client.post("/api/agent/report", json=agent.collect(False, {}, {}), headers=auth)
+    jobs = {j["slurm_id"]: j for j in (await client.get("/api/jobs")).json()}
+    assert (await client.post(f"/api/jobs/{jobs['77']['id']}/cancel")).status_code == 200
+
+    ack = await client.post("/api/agent/report", json=agent.collect(False, {}, {}), headers=auth)
+    assert ack.json()["cancel"] == ["77"]
+
+    calls = tmp_path / "scancel.txt"
+    write_exe(tmp_path / "bin", "scancel", f'echo "$@" >> {calls}')
+    agent.cancel_jobs(["77", "1; rm -rf ~", 5, "$(id)"])
+    assert calls.read_text() == "77\n"  # only well-formed job ids reach scancel
 
 
 async def test_new_token_revokes_the_old_one(client: AsyncClient, agent: ModuleType) -> None:

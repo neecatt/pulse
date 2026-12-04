@@ -84,6 +84,8 @@ export interface Job {
   finish_at: string | null;
   /** GPUs unused for the owner's idle window; running jobs only. */
   idle_gpus: number;
+  /** When the owner asked Pulse to cancel it, until it ends. */
+  cancel_requested_at: string | null;
   last_loss: number | null;
   gpu_util: number | null;
   gpu_mem: number | null;

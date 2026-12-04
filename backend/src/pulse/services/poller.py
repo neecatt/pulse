@@ -13,7 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from pulse.config import Settings
-from pulse.constants import FAILURES_REMEMBERED_HOURS, POLL_TICK_SECONDS, SYSTEM_PREFIX
+from pulse.constants import (
+    CANCEL_REQUEST_SECONDS,
+    FAILURES_REMEMBERED_HOURS,
+    POLL_TICK_SECONDS,
+    SYSTEM_PREFIX,
+)
 from pulse.domain import Clock, EventKind, JobState
 from pulse.metrics.ingest import ingest_files, load_cursors, store_points
 from pulse.metrics.logs import parse_log_metrics
@@ -293,6 +298,9 @@ class Poller:
                 )
                 account.jobs.append(row)
             _copy_job_fields(row, slurm_job)
+            requested = row.cancel_requested_at
+            if requested and (now - requested).total_seconds() > CANCEL_REQUEST_SECONDS:
+                row.cancel_requested_at = None
 
             telemetry = snapshot.telemetry.get(slurm_job.slurm_id)
             if telemetry is not None:
@@ -444,6 +452,16 @@ async def load_ended(session: AsyncSession, account_id: int, now: datetime) -> l
     return list(rows)
 
 
+async def load_cancels(session: AsyncSession, account_id: int) -> list[str]:
+    """Jobs on the account still waiting for the owner's cancel request."""
+    rows = await session.scalars(
+        select(Job.slurm_id).where(
+            Job.account_id == account_id, Job.cancel_requested_at.is_not(None)
+        )
+    )
+    return list(rows)
+
+
 def _copy_job_fields(row: Job, job: SlurmJob) -> None:
     row.name = job.name
     row.partition = job.partition
@@ -460,6 +478,8 @@ def _copy_job_fields(row: Job, job: SlurmJob) -> None:
     row.exit_code = job.exit_code
     row.array_id = job.array_id
     row.expected_start = job.expected_start
+    if job.state.is_terminal:
+        row.cancel_requested_at = None
 
 
 def _record_telemetry(row: Job, t: JobTelemetry) -> list[Point]:

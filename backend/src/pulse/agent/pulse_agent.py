@@ -91,6 +91,9 @@ START_SLACK_SECONDS = 120
 MIN_JOB_ID_DIGITS = 4
 DISCOVERY_SECONDS = 60  # walking shared filesystems is slow; don't repeat it often
 
+# Must match pulse.slurm.parsing.SAFE_JOB_ID; the backend tests check this.
+SAFE_JOB_ID = re.compile(r"^[0-9][0-9_+\[\]-]*$")
+
 # Must match pulse.slurm.parsing.SQUEUE_FORMAT; the backend tests check this.
 SQUEUE_FORMAT = "%i|%S|%r"
 
@@ -229,7 +232,21 @@ def report(
         raise AgentError("Can't reach Pulse at {}: {}".format(config["server"], exc)) from exc
     if isinstance(reply.get("cursors"), dict):
         save_json(STATE_PATH, {"cursors": reply["cursors"], "ended": reply.get("ended", [])})
+    cancel_jobs(reply.get("cancel"))
     return max(MIN_INTERVAL, int(reply.get("next_report_in", DEFAULT_INTERVAL)))
+
+
+def cancel_jobs(job_ids: object) -> None:
+    """Run scancel on the jobs the owner cancelled in Pulse; ids are checked first."""
+    if not isinstance(job_ids, list):
+        return
+    for job_id in job_ids:
+        if not isinstance(job_id, str) or not SAFE_JOB_ID.match(job_id):
+            continue
+        try:
+            run_command(["scancel", job_id])
+        except AgentError as exc:
+            log("cancel {}: {}".format(job_id, exc))
 
 
 def collect(

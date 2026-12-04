@@ -240,7 +240,7 @@ Then choose how Pulse connects:
 
 |               | How it works                                                                                                      | Use it when                                              |
 | ------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| **Direct**    | Pulse signs in over SSH with its own key (through a jump host if you gave one) and runs read-only Slurm commands. | You can `ssh` in with a key and no 2FA prompt            |
+| **Direct**    | Pulse signs in over SSH with its own key (through a jump host if you gave one) and runs Slurm commands that only read. | You can `ssh` in with a key and no 2FA prompt            |
 | **Via agent** | You paste one command on the login node. A small script then reports to Pulse over HTTPS.                         | The cluster requires 2FA or short-lived SSH certificates |
 
 <details>
@@ -287,7 +287,9 @@ tails and metric-file chunks; the server does all the parsing.
 - at most once a minute per running job, a short `srun` step that samples CPU, memory and
   `nvidia-smi` on each node (Slurm 20.11 or newer).
 
-It's always read-only, and all of it runs over one SSH connection that stays open.
+It only reads, except for one command you start yourself: **Cancel job** on a job's page
+runs `scancel` on that job, after you confirm. All of it runs over one SSH connection that
+stays open.
 
 ## Configuration
 

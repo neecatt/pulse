@@ -308,6 +308,8 @@ class Job(Base):
     warned_plateau: Mapped[bool] = mapped_column(default=False)
     warned_overrun: Mapped[bool] = mapped_column(default=False)
     warned_idle_gpu: Mapped[bool] = mapped_column(default=False)
+    # When the owner asked Pulse to cancel the job, until it ends.
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 

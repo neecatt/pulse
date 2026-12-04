@@ -236,6 +236,17 @@ export function useUpdateJob(id: number) {
   });
 }
 
+export function useCancelJob(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.jobs.cancel(id),
+    onSuccess: (job) => {
+      client.setQueryData(queryKeys.job(id), job);
+      void client.invalidateQueries({ queryKey: queryKeys.jobs, exact: true });
+    },
+  });
+}
+
 export function useShareJob(id: number) {
   const client = useQueryClient();
   return useMutation({
