@@ -42,6 +42,8 @@ export const MAX_COMPARE = RUN_COLORS.length;
 
 // Runs table: hyperparameter columns picked automatically (those that differ).
 export const MAX_AUTO_HPARAM_COLUMNS = 6;
+/** Hyperparameter plots the runs page shows, strongest links first. */
+export const MAX_HPARAM_EFFECTS = 6;
 
 // Per-device settings storage; keep in sync with the pre-paint script in public/theme.js.
 export const UI_SETTINGS_STORAGE_KEY = "pulse.ui";

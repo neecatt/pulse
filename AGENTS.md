@@ -255,8 +255,8 @@ src/
   TensorBoard-style smoothing, log scale, step/time axis, hover readout);
   `MetricsPanel` groups metrics by prefix; `/compare?ids=1,2` overlays runs
   and diffs hyperparameters. Keep charts dependency-free.
-- Runs page: pure table/axis/sweep logic lives in `lib/runs.ts` (unit-tested);
-  `RunsTable`, `ParallelCoordinates` and `ColumnPicker` only render. Per-node
+- Runs page: pure table/axis/sweep/effect logic lives in `lib/runs.ts`
+  (unit-tested); `RunsTable`, `HparamEffects` and `ColumnPicker` only render. Per-node
   usage arrives as `sys/<node>/<cpu|mem|gpu|gpu_mem>` series plus
   `node_stats` (latest snapshot).
 - `public/sw.js` is the service worker (push + notification clicks). iOS only

@@ -5,9 +5,11 @@ import type { Job, Run } from "@/api/types";
 import {
   axisPosition,
   axisScale,
+  comparableRuns,
   groupRunRows,
   groupSweeps,
   groupValue,
+  hparamEffects,
   sortRuns,
   varyingHparams,
 } from "./runs";
@@ -30,6 +32,14 @@ describe("varyingHparams", () => {
       run(3, { lr: 0.001, seed: 2, model: "vit" }),
     ];
     expect(varyingHparams(runs)).toEqual(["lr", "bs", "seed"]);
+  });
+
+  it("leaves out job ids, commits and paths", () => {
+    const runs = [
+      run(1, { lr: 0.1, "job.slurm_job_id": 5015913, "job.commit": "f91c628", out: "/tmp/1" }),
+      run(2, { lr: 0.2, "job.slurm_job_id": 5126270, "job.commit": "7bfaf5b", out: "/tmp/2" }),
+    ];
+    expect(varyingHparams(runs)).toEqual(["lr"]);
   });
 });
 
@@ -144,5 +154,57 @@ describe("groupValue", () => {
     });
     expect(groupValue(runs, { kind: "hparam", key: "opt" })).toEqual({ kind: "mixed", count: 2 });
     expect(groupValue(runs, { kind: "metric", key: "loss" })).toEqual({ kind: "same", value: 0.5 });
+  });
+});
+
+describe("hparamEffects", () => {
+  it("ranks numbers by how they go with the metric", () => {
+    const runs = [
+      run(1, { lr: 1e-4, bs: 32, seed: 0, "job.slurm_job_id": 1 }, 0.9),
+      run(2, { lr: 1e-3, bs: 64, seed: 1, "job.slurm_job_id": 2 }, 0.5),
+      run(3, { lr: 1e-2, bs: 64, seed: 2, "job.slurm_job_id": 3 }, 0.3),
+      run(4, { lr: 1e-1, bs: 32, seed: 3, "job.slurm_job_id": 4 }, 0.2),
+    ];
+    const effects = hparamEffects(runs, "loss", true);
+    expect(effects.map((e) => e.key)).toEqual(["lr"]);
+    expect(effects[0]).toMatchObject({ kind: "number", strength: 1, higherIsBetter: true });
+    // Accuracy-like metrics: higher is better, so the direction flips.
+    expect(hparamEffects(runs, "loss", false)[0]).toMatchObject({ higherIsBetter: false });
+  });
+
+  it("finds the best category and skips one-off values", () => {
+    const runs = [
+      run(1, { opt: "adam", tag: "a" }, 0.2),
+      run(2, { opt: "adam", tag: "b" }, 0.3),
+      run(3, { opt: "sgd", tag: "c" }, 0.8),
+      run(4, { opt: "sgd", tag: "d" }, 0.9),
+    ];
+    const [effect, ...rest] = hparamEffects(runs, "loss", true);
+    expect(rest).toEqual([]);
+    const groups = effect?.kind === "category" ? effect.groups : [];
+    expect(groups.map((g) => [g.value, g.count])).toEqual([
+      ["adam", 2],
+      ["sgd", 2],
+    ]);
+    expect(groups[1]?.mean).toBeCloseTo(0.85);
+    expect(effect?.strength).toBeGreaterThan(0.9);
+  });
+
+  it("needs enough runs with the metric", () => {
+    const runs = [run(1, { lr: 1 }, 0.1), run(2, { lr: 2 }, 0.2), run(3, { lr: 3 }, 0.3)];
+    expect(hparamEffects([...runs, run(4, { lr: 4 })], "loss", true)).toEqual([]);
+  });
+});
+
+describe("comparableRuns", () => {
+  it("keeps the most common job name among runs with the metric", () => {
+    const runs = [
+      { ...run(1, {}, 0.1), name: "train" },
+      { ...run(2, {}, 0.2), name: "train" },
+      { ...run(3, {}, 0.3), name: "eval" },
+      { ...run(4, {}), name: "eval" },
+      { ...run(5, {}), name: "eval" },
+    ] as Run[];
+    expect(comparableRuns(runs, "loss").map((r) => r.id)).toEqual([1, 2]);
   });
 });

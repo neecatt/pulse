@@ -4,13 +4,15 @@ import { useMemo, useState } from "react";
 import { useJobs, useRuns } from "@/api/queries";
 import type { Run } from "@/api/types";
 import { ColumnPicker } from "@/components/ColumnPicker";
-import { ParallelCoordinates } from "@/components/ParallelCoordinates";
+import { HparamEffects } from "@/components/HparamEffects";
 import { RunsTable } from "@/components/RunsTable";
 import { Card, EmptyState, ErrorNotice, LoadingRows, Section } from "@/components/Section";
 import { Toggle } from "@/components/Toggle";
-import { MAX_AUTO_HPARAM_COLUMNS, MAX_COMPARE } from "@/config/constants";
+import { MAX_AUTO_HPARAM_COLUMNS, MAX_COMPARE, MAX_HPARAM_EFFECTS } from "@/config/constants";
 import {
+  comparableRuns,
   groupSweeps,
+  hparamEffects,
   sortRuns,
   varyingHparams,
   type RunColumn,
@@ -82,6 +84,10 @@ function RunsPage() {
         }
       : { column: { kind: "name" } as RunColumn, direction: "asc" as SortDirection });
   const sorted = sortRuns(visible, activeSort.column, activeSort.direction);
+  const experiment = primary ? comparableRuns(visible, primary) : [];
+  const effects = primary
+    ? hparamEffects(experiment, primary, lowerIsBetter).slice(0, MAX_HPARAM_EFFECTS)
+    : [];
 
   const onSort = (column: RunColumn) =>
     setSort((current) => ({
@@ -127,20 +133,19 @@ function RunsPage() {
         </EmptyState>
       ) : (
         <>
-          {primary && shownHparams.length > 0 && visible.length > 1 && (
-            <Section title={`How hyperparameters relate to ${primary}`}>
-              <Card className="p-4">
-                <ParallelCoordinates
-                  runs={sorted}
-                  axes={shownHparams.map((key) => ({ kind: "hparam", key }))}
-                  metric={primary}
-                  lowerIsBetter={lowerIsBetter}
-                  selected={selected}
-                  highlighted={highlighted}
-                  onHighlight={setHighlighted}
-                  onToggle={toggle}
-                />
-              </Card>
+          {primary && effects.length > 0 && (
+            <Section
+              title={`What goes with better ${primary} in ${experiment.length} ${experiment[0]?.name ?? ""} runs`}
+            >
+              <HparamEffects
+                effects={effects}
+                metric={primary}
+                lowerIsBetter={lowerIsBetter}
+                selected={selected}
+                highlighted={highlighted}
+                onHighlight={setHighlighted}
+                onToggle={toggle}
+              />
             </Section>
           )}
 
