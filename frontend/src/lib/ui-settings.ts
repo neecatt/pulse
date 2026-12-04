@@ -17,6 +17,8 @@ export interface UiSettings {
   chartXAxis: "step" | "time";
   /** The "add a passkey" hint was dismissed on this device. */
   passkeyHintDismissed: boolean;
+  /** The "turn on alerts" hint was dismissed on this device. */
+  pushHintDismissed: boolean;
 }
 
 export const UI_DEFAULTS: UiSettings = {
@@ -30,6 +32,7 @@ export const UI_DEFAULTS: UiSettings = {
   chartLogScale: false,
   chartXAxis: "step",
   passkeyHintDismissed: false,
+  pushHintDismissed: false,
 };
 
 const listeners = new Set<() => void>();

@@ -86,13 +86,20 @@ function RowContent({
         <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
           {[
             account?.owner ? `${account.owner} · ${account.cluster}` : account?.cluster,
-            job.partition,
+            // Phones skip the partition so the job's progress stays visible.
+            { text: job.partition, wide: true },
             `${job.nodes}n${job.gpus ? `/${job.gpus}g` : ""}`,
             job.state === "PENDING" ? job.reason : formatDuration(job.elapsed_s),
             job.epoch && `ep ${job.epoch}`,
           ]
-            .filter(Boolean)
-            .join(" · ")}
+            .map((item) => (typeof item === "object" && item ? item : { text: item, wide: false }))
+            .filter((item) => item.text)
+            .map((item, i) => (
+              <span key={i} className={cn(item.wide && "hidden sm:inline")}>
+                {i > 0 && " · "}
+                {item.text}
+              </span>
+            ))}
         </div>
       </div>
       <div className="hidden text-run md:block">
@@ -102,7 +109,12 @@ function RowContent({
         <StateBadge state={job.state} />
       </div>
       {active && job.time_used !== null && (
-        <Meter value={job.time_used} className="col-span-2 md:hidden" />
+        <div className="col-span-2 flex items-center gap-2 md:hidden">
+          <Meter value={job.time_used} />
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+            {formatDuration(job.elapsed_s)} / {formatDuration(job.time_limit_s ?? 0)}
+          </span>
+        </div>
       )}
     </>
   );

@@ -3,6 +3,22 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-04 — Phone UX fixes (`fix/mobile-ux`)
+
+- Runs on phones: the run name stays pinned while the table scrolls sideways,
+  and the state column becomes a dot beside it, so the metric is visible at once
+  instead of off-screen.
+- Job page: live status, time used and the key numbers come first; tags, notes
+  and sharing move to a Notes section below the charts.
+- Job rows on phones drop the partition so the epoch fits, and the time bar is
+  labelled ("10m / 8h 00m").
+- After an account is linked, the Jobs page offers "Turn on alerts" (or, on an
+  iPhone browser tab, how to add Pulse to the Home Screen), dismissible per
+  device, instead of leaving it halfway down Settings.
+- Failures, stalls, NaN and diverging-loss events are tinted in Activity so they
+  stand out from routine starts and finishes.
+- Tab bar labels truncate instead of overflowing on narrow phones.
+
 ## 2026-12-04 — What goes with a better metric (`feat/hparam-effects`)
 
 - The runs page's parallel-coordinates chart picked its axes by how many values

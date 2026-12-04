@@ -12,6 +12,10 @@ import { accountLabel } from "@/lib/accounts";
 
 import { AccountDot } from "./AccountDot";
 
+// Failures and training trouble stand out from routine starts and finishes.
+const problem = (event: PulseEvent) => EVENT_STATE[event.kind] === "FAILED";
+const problemRow = "bg-fail/5 hover:bg-fail/10";
+
 export function EventItem({ event, account }: { event: PulseEvent; account: Account | undefined }) {
   const { timeFormat } = useUiSettings();
   const body = (
@@ -34,7 +38,10 @@ export function EventItem({ event, account }: { event: PulseEvent; account: Acco
     <Link
       to="/jobs/$jobId"
       params={{ jobId: String(event.job_id) }}
-      className="-mx-2 block rounded-md px-2 py-1 hover:bg-muted/50"
+      className={cn(
+        "-mx-2 block rounded-md px-2 py-1 hover:bg-muted/50",
+        problem(event) && problemRow,
+      )}
     >
       {body}
     </Link>
@@ -65,7 +72,10 @@ export function EventStack({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="-mx-2 flex w-[calc(100%+1rem)] gap-3 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/50"
+        className={cn(
+          "-mx-2 flex w-[calc(100%+1rem)] gap-3 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/50",
+          problem(newest) && problemRow,
+        )}
       >
         <AccountDot color={account?.color ?? 0} className="mt-1.5" />
         <div className="min-w-0 flex-1">
