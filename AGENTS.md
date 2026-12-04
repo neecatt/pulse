@@ -156,7 +156,8 @@ Run lint, types, and tests for every package you touched before committing.
   `hparams.yaml`/`config.*`. Files are read **incrementally**: the server keeps
   a byte offset per file (`metric_files`), clients send only newer bytes, and
   parsers consume complete records only. Points are unique per
-  (job, metric, step). Discovery rules live in `metrics/discovery.py` and are
+  (job, metric, step). A job reads only its own files (`own_files`: its job-id
+  folder, never another job's, else files written since it started). Discovery rules live in `metrics/discovery.py` and are
   mirrored in the agent (a test keeps them equal).
 - Teams (`api/teams.py`, `services/teams.py`): an owner invites members by
   single-use link; any member shares all their jobs (`team_members.share_all`),

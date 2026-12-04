@@ -133,7 +133,11 @@ def metric_alerts(
     elif smoothed <= best + abs(best) * diverge_percent / 200:
         latches.divergence = False  # recovered well below the threshold
 
-    stuck_for = now - datetime.fromisoformat(s["best_at"])
+    # A job can't have been stuck for longer than it has run, whatever its files say.
+    since = datetime.fromisoformat(s["best_at"])
+    if job.start_time is not None and job.start_time > since:
+        since = job.start_time
+    stuck_for = now - since
     if stuck_for >= timedelta(minutes=plateau_minutes):
         if not latches.plateau:
             latches.plateau = True
