@@ -99,14 +99,14 @@ It's built to be easy to run and kind to clusters:
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/runs-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/runs-light.png">
-  <img src="docs/assets/readme/runs-dark.png" alt="The runs page: a parallel-coordinates chart of hyperparameters against loss above a sortable runs table" width="100%">
+  <img src="docs/assets/readme/runs-dark.png" alt="The runs page: which hyperparameters go with a better loss, above a sortable runs table" width="100%">
 </picture>
 </p>
 
 - A runs table with a column for every metric and hyperparameter; sort it and choose
   which columns to show.
-- Job arrays are grouped into sweeps automatically, with a parallel-coordinates chart of
-  how each hyperparameter relates to the result.
+- Job arrays are grouped into sweeps automatically, with a plot of each hyperparameter
+  that goes with a better result, and what it suggests in plain words.
 
 **Alerts that matter**
 

@@ -1,7 +1,7 @@
 import type { HparamValue, Job, Run } from "@/api/types";
 import { MINUTE_MS } from "@/config/constants";
 
-/** A column of the runs table (and an axis of the parallel-coordinates chart). */
+/** A column of the runs table. */
 export type RunColumn =
   | { kind: "name" }
   | { kind: "state" }
@@ -39,10 +39,23 @@ export function sortRuns(runs: Run[], column: RunColumn, direction: SortDirectio
   });
 }
 
-/** Hyperparameters whose values differ between runs, most-varied first. */
+// Values that name a run rather than configure it: job ids, commits, paths.
+const IDENTIFIER_KEY =
+  /(^|[._/-])(id|ids|uuid|commit|hash|sha|path|dir|root|file|host|port|date|time|timestamp)$/i;
+const IDENTIFIER_VALUE = /\/|^[0-9a-f]{7,40}$/i;
+
+function isIdentifier(runs: Run[], key: string): boolean {
+  return (
+    IDENTIFIER_KEY.test(key) ||
+    runs.some((r) => typeof r.hparams[key] === "string" && IDENTIFIER_VALUE.test(r.hparams[key]))
+  );
+}
+
+/** Hyperparameters whose values differ between runs, most-varied first; identifiers left out. */
 export function varyingHparams(runs: Run[]): string[] {
   const keys = new Set(runs.flatMap((r) => Object.keys(r.hparams)));
   return [...keys]
+    .filter((key) => !isIdentifier(runs, key))
     .map((key) => ({
       key,
       distinct: new Set(runs.map((r) => JSON.stringify(r.hparams[key]))).size,
@@ -193,4 +206,136 @@ export function axisPosition(scale: AxisScale, value: HparamValue): number | nul
     return Math.log(value / scale.min) / Math.log(scale.max / scale.min);
   }
   return (value - scale.min) / (scale.max - scale.min);
+}
+
+// Fewer runs than this can't say what a hyperparameter does.
+const MIN_EFFECT_RUNS = 4;
+// Weaker links than this are noise at sweep sizes.
+const MIN_EFFECT = 0.3;
+const MAX_CATEGORIES = 6;
+// A random seed only adds noise; any link to it is chance or a sweep's ordering.
+const SEED_KEY = /(^|[._/-])seed$/i;
+
+/**
+ * Runs of one experiment, which can be compared: the most common job name
+ * among runs reporting the metric. Different jobs differ in everything at once.
+ */
+export function comparableRuns(runs: Run[], metric: string): Run[] {
+  const byName = new Map<string, Run[]>();
+  for (const run of runs) {
+    if (run.metric_stats[metric] === undefined) continue;
+    byName.set(run.name, [...(byName.get(run.name) ?? []), run]);
+  }
+  return [...byName.values()].sort((a, b) => b.length - a.length)[0] ?? [];
+}
+
+/** A run's hyperparameter value and its metric, as one dot of an effect plot. */
+export interface EffectPoint {
+  run: Run;
+  value: Exclude<HparamValue, null>;
+  metric: number;
+}
+
+/**
+ * How one hyperparameter goes with the metric: rank correlation for numbers,
+ * correlation ratio for categories. Both run from 0 (no link) to 1.
+ */
+export type HparamEffect = {
+  key: string;
+  strength: number;
+  points: EffectPoint[];
+} & (
+  | { kind: "number"; higherIsBetter: boolean }
+  | { kind: "category"; groups: { value: string; mean: number; count: number }[] }
+);
+
+/** Hyperparameters that go with a better or worse metric, strongest first. */
+export function hparamEffects(runs: Run[], metric: string, lowerIsBetter: boolean): HparamEffect[] {
+  const scored = runs.filter((r) => r.metric_stats[metric] !== undefined);
+  const keys = new Set(scored.flatMap((r) => Object.keys(r.hparams)));
+  const effects: HparamEffect[] = [];
+  for (const key of keys) {
+    if (SEED_KEY.test(key) || isIdentifier(scored, key)) continue;
+    const points = scored.flatMap((run): EffectPoint[] => {
+      const value = run.hparams[key];
+      const last = run.metric_stats[metric]?.last;
+      return value === null || value === undefined || last === undefined
+        ? []
+        : [{ run, value, metric: last }];
+    });
+    if (points.length < MIN_EFFECT_RUNS) continue;
+    // Higher goodness is better either way.
+    const goodness = points.map((p) => (lowerIsBetter ? -p.metric : p.metric));
+    const effect = points.every((p) => typeof p.value === "number")
+      ? numberEffect(key, points, goodness)
+      : categoryEffect(key, points, goodness, lowerIsBetter);
+    if (effect && effect.strength >= MIN_EFFECT) effects.push(effect);
+  }
+  return effects.sort((a, b) => b.strength - a.strength || a.key.localeCompare(b.key));
+}
+
+function numberEffect(key: string, points: EffectPoint[], goodness: number[]): HparamEffect | null {
+  const values = points.map((p) => p.value as number);
+  if (new Set(values).size < 2) return null;
+  const rho = correlation(ranks(values), ranks(goodness));
+  return { key, strength: Math.abs(rho), points, kind: "number", higherIsBetter: rho > 0 };
+}
+
+function categoryEffect(
+  key: string,
+  points: EffectPoint[],
+  goodness: number[],
+  lowerIsBetter: boolean,
+): HparamEffect | null {
+  const byValue = new Map<string, number[]>();
+  points.forEach((p, i) => {
+    const value = String(p.value);
+    byValue.set(value, [...(byValue.get(value) ?? []), goodness[i] ?? 0]);
+  });
+  // Each value needs runs to compare, on average two or more.
+  if (byValue.size < 2 || byValue.size > MAX_CATEGORIES || byValue.size * 2 > points.length) {
+    return null;
+  }
+  const mean = average(goodness);
+  const total = goodness.reduce((sum, g) => sum + (g - mean) ** 2, 0);
+  if (total === 0) return null;
+  let between = 0;
+  for (const group of byValue.values()) between += group.length * (average(group) - mean) ** 2;
+  const groups = [...byValue]
+    .map(([value, group]) => ({ value, goodness: average(group), count: group.length }))
+    .sort((a, b) => b.goodness - a.goodness)
+    .map(({ value, goodness: g, count }) => ({ value, mean: lowerIsBetter ? -g : g, count }));
+  return { key, strength: Math.sqrt(between / total), points, kind: "category", groups };
+}
+
+/** Ranks from 0, ties sharing their average rank. */
+function ranks(values: number[]): number[] {
+  const order = values.map((v, i) => [v, i] as const).sort((a, b) => a[0] - b[0]);
+  const result = new Array<number>(values.length);
+  for (let start = 0; start < order.length;) {
+    let end = start;
+    while (end + 1 < order.length && order[end + 1]?.[0] === order[start]?.[0]) end++;
+    for (let i = start; i <= end; i++) result[order[i]?.[1] ?? 0] = (start + end) / 2;
+    start = end + 1;
+  }
+  return result;
+}
+
+function correlation(x: number[], y: number[]): number {
+  const mx = average(x);
+  const my = average(y);
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  x.forEach((xi, i) => {
+    const yi = y[i] ?? 0;
+    sxy += (xi - mx) * (yi - my);
+    sxx += (xi - mx) ** 2;
+    syy += (yi - my) ** 2;
+  });
+  return sxx === 0 || syy === 0 ? 0 : sxy / Math.sqrt(sxx * syy);
+}
+
+function average(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
 }

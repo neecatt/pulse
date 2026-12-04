@@ -3,6 +3,22 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-04 — What goes with a better metric (`feat/hparam-effects`)
+
+- The runs page's parallel-coordinates chart picked its axes by how many values
+  they had, so it drew job ids, commits and output paths, and crossed every line
+  over every other: nothing could be read from it.
+- `HparamEffects` replaces it: one small scatter plot per hyperparameter that
+  goes with the primary metric (each run a dot, the parameter across, the metric
+  up) and the finding in words ("Lower values went with better loss", "Best
+  with adamw (average 0.21), worst with sgd (0.48)"), strongest first.
+- `hparamEffects` ranks them by rank correlation for numbers and correlation
+  ratio for categories, over the runs of one experiment only (the most common
+  job name, `comparableRuns`), with at least four runs. Identifiers (ids,
+  commits, hashes, paths) and seeds are left out; when nothing clears the bar
+  the section is hidden.
+- The runs table's automatic columns skip the same identifiers.
+
 ## 2026-12-03 — Metric files belong to the job that wrote them (`fix/metric-file-ownership`)
 
 - Discovery took the eight newest metric files anywhere under a job's working
