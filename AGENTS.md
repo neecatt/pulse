@@ -130,7 +130,8 @@ Run lint, types, and tests for every package you touched before committing.
   interface; `MockSlurmClient` simulates a cluster (default, `PULSE_SLURM_BACKEND=mock`),
   `SshSlurmClient` runs `sacct --json` over SSH (`PULSE_SLURM_BACKEND=ssh`).
 - `pulse/services/poller.py` polls each account, stores snapshots, turns state
-  changes into `Event`s (rules in `services/events.py`), and publishes one live
+  changes into `Event`s (rules in `services/events.py`; finish forecasts from
+  epoch progress in `services/forecast.py`), and publishes one live
   update per cycle through `services/broadcaster.py` to `/api/stream`. The
   interval is 10 s while any client is connected and 60 s otherwise.
 - `SshSlurmClient` keeps one connection per account open and pins each

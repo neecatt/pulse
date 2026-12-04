@@ -42,6 +42,9 @@ export const MAX_COMPARE = RUN_COLORS.length;
 
 // Runs table: hyperparameter columns picked automatically (those that differ).
 export const MAX_AUTO_HPARAM_COLUMNS = 6;
+// A finish forecast this far past the time limit counts as not fitting; matches
+// OVERRUN_MARGIN in backend/src/pulse/services/forecast.py.
+export const OVERRUN_MARGIN = 0.05;
 /** Hyperparameter plots the runs page shows, strongest links first. */
 export const MAX_HPARAM_EFFECTS = 6;
 

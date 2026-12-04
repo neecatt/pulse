@@ -380,6 +380,8 @@ class JobOut(ORMModel):
     elapsed_s: int
     exit_code: int | None
     epoch: str | None
+    # Expected end of training, from the pace of its epochs; running jobs only.
+    finish_at: datetime | None = None
     last_loss: float | None
     gpu_util: float | None
     gpu_mem: float | None

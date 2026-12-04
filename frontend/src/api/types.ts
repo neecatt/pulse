@@ -12,7 +12,8 @@ export type EventKind =
   | "job_stalled"
   | "job_nan"
   | "job_diverging"
-  | "job_plateau";
+  | "job_plateau"
+  | "job_overrun";
 
 /** "direct": Pulse polls over SSH. "agent": a script on the login node reports in. */
 export type Connection = "direct" | "agent";
@@ -76,6 +77,8 @@ export interface Job {
   elapsed_s: number;
   exit_code: number | null;
   epoch: string | null;
+  /** Expected end of training at the pace of its epochs; running jobs only. */
+  finish_at: string | null;
   last_loss: number | null;
   gpu_util: number | null;
   gpu_mem: number | null;

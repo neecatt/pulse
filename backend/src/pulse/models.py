@@ -283,6 +283,10 @@ class Job(Base):
     metric_summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # Latest per-node usage: {node: {cpu, mem, gpus: [{util, mem}]}}.
     node_stats: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # When the epoch moved on, first and latest seen: {"first": [iso, done], "last": ...}.
+    progress: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Expected end of training at that pace, while the job runs.
+    finish_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Job array the task belongs to ("123" for "123_4"); groups sweeps.
     array_id: Mapped[str | None] = mapped_column(String(64), index=True)
 
@@ -296,6 +300,7 @@ class Job(Base):
     warned_nan: Mapped[bool] = mapped_column(default=False)
     warned_divergence: Mapped[bool] = mapped_column(default=False)
     warned_plateau: Mapped[bool] = mapped_column(default=False)
+    warned_overrun: Mapped[bool] = mapped_column(default=False)
 
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 

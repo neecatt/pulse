@@ -3,7 +3,8 @@ import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Account, Job } from "@/api/types";
-import { formatDuration } from "@/lib/format";
+import { formatClock, formatDuration } from "@/lib/format";
+import { jobForecast } from "@/lib/forecast";
 import { useUiSettings } from "@/lib/ui-settings";
 import { cn } from "@/lib/utils";
 
@@ -107,6 +108,7 @@ function RowContent({
       </div>
       <div className="text-right">
         <StateBadge state={job.state} />
+        <ForecastNote job={job} />
       </div>
       {active && job.time_used !== null && (
         <div className="col-span-2 flex items-center gap-2 md:hidden">
@@ -117,5 +119,25 @@ function RowContent({
         </div>
       )}
     </>
+  );
+}
+
+/** "done ~14:20" under the state, or "over limit" when training won't fit its time limit. */
+function ForecastNote({ job }: { job: Job }) {
+  const forecast = jobForecast(job);
+  if (!forecast) return null;
+  return (
+    <div
+      className={cn(
+        "mt-0.5 font-mono text-[10px] whitespace-nowrap",
+        forecast.fits === false ? "text-fail" : "text-muted-foreground",
+      )}
+    >
+      {forecast.fits === false
+        ? "over limit"
+        : forecast.remaining > 0
+          ? `done ~${formatClock(forecast.finishAt)}`
+          : "finishing"}
+    </div>
   );
 }

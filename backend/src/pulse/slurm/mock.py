@@ -55,6 +55,8 @@ class _ScriptedJob:
     curve: tuple[float, float] | None = None
     diverges_at: float | None = None  # progress where the loss blows up...
     nan_at: float | None = None  # ...and where it becomes NaN
+    # Share of its epochs done by the end of run_s; below 1 it runs out of time.
+    pace: float = 1.0
 
 
 _SCRIPT = (
@@ -77,6 +79,19 @@ _SCRIPT = (
     ),
     _ScriptedJob(-6 * 3600, 300, 2 * 3600, 4 * 3600, "tokenizer-build", "cpu", 1, 0),
     _ScriptedJob(-600, 30, 6 * 3600, 8 * 3600, "rl-ppo", "gpu", 1, 4, log_freezes_after_s=300),
+    # Trains too slowly for its time limit: Pulse warns before Slurm stops it.
+    _ScriptedJob(
+        -330,
+        30,
+        8 * 3600,
+        8 * 3600,
+        "bert-pretrain",
+        "gpu",
+        2,
+        8,
+        outcome=JobState.TIMEOUT,
+        pace=0.75,
+    ),
 )
 
 # A learning-rate sweep as a 6-task job array: two tasks still queued, and the
@@ -211,7 +226,7 @@ class MockSlurmClient:
         wobble = math.sin(live_s / 97 + seed % 7)
         loss = round(0.28 + 2.3 * math.exp(-4.5 * progress) + 0.03 * wobble, 4)
         epochs = 10
-        epoch = f"{min(epochs, 1 + int(progress * epochs))}/{epochs}"
+        epoch = f"{min(epochs, 1 + int(progress * s.pace * epochs))}/{epochs}"
         step = live_s * 3
         # Sweep tasks log only progress; their loss comes from metrics.jsonl.
         loss_field = "" if s.array_task is not None else " loss={:.4f}"
