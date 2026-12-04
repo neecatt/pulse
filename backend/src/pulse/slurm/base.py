@@ -67,6 +67,7 @@ class SlurmJob:
     elapsed_s: int = 0
     exit_code: int | None = None
     array_id: str | None = None  # "123" for array task "123_4" or pending "123_[5-9]"
+    expected_start: datetime | None = None  # the scheduler's estimate, pending jobs only
 
 
 class GpuStats(TypedDict):

@@ -340,6 +340,7 @@ class AgentReport(BaseModel):
 
     agent_version: str = Field(max_length=16)
     sacct: str = Field(max_length=2_000_000)
+    squeue: str = Field(default="", max_length=500_000)  # pending jobs; older agents omit it
     jobs: dict[str, AgentJob] = Field(default={}, max_length=1000)
     error: str | None = Field(default=None, max_length=500)
 
@@ -380,6 +381,8 @@ class JobOut(ORMModel):
     elapsed_s: int
     exit_code: int | None
     epoch: str | None
+    # When the scheduler expects it to start; pending jobs only.
+    expected_start: datetime | None = None
     # Expected end of training, from the pace of its epochs; running jobs only.
     finish_at: datetime | None = None
     # GPUs that have sat unused for the owner's idle window; running jobs only.

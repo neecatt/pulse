@@ -285,6 +285,8 @@ class Job(Base):
     node_stats: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # When the epoch moved on, first and latest seen: {"first": [iso, done], "last": ...}.
     progress: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # When the scheduler expects a pending job to start (squeue --start).
+    expected_start: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Expected end of training at that pace, while the job runs.
     finish_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # When each GPU ("node/index") went below IDLE_GPU_UTIL_PERCENT, while it stays there.

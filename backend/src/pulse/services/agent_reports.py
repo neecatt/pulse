@@ -13,13 +13,14 @@ from pulse.slurm.parsing import (
     parse_node_stats,
     parse_sacct,
     parse_training_log,
+    with_queue_info,
 )
 
 
 def snapshot_from_report(report: AgentReport) -> AccountSnapshot | SlurmError:
     if report.error:
         return SlurmError(f"Agent: {report.error}")
-    jobs = parse_sacct(report.sacct)
+    jobs = with_queue_info(parse_sacct(report.sacct), report.squeue)
     telemetry: dict[str, JobTelemetry] = {}
     failed = {j.slurm_id for j in jobs if j.state is JobState.FAILED}
     for slurm_id, raw in report.jobs.items():

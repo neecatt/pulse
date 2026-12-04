@@ -281,7 +281,8 @@ tails and metric-file chunks; the server does all the parsing.
 
 **What Pulse runs on the cluster:**
 
-- `sacct --json` for your jobs, every poll;
+- `sacct` for your jobs, every poll;
+- `squeue` for the expected start of jobs still in the queue, only while you have some;
 - `scontrol` and `stat`/`tail` on your jobs' output and metric files, reading only new bytes;
 - at most once a minute per running job, a short `srun` step that samples CPU, memory and
   `nvidia-smi` on each node (Slurm 20.11 or newer).

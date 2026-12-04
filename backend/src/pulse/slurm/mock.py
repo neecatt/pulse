@@ -215,6 +215,7 @@ class MockSlurmClient:
             elapsed_s=elapsed,
             exit_code=s.exit_code if state.is_terminal else None,
             array_id=slurm_id.split("_")[0] if s.array_task is not None else None,
+            expected_start=None if started else start,
         )
 
     @staticmethod

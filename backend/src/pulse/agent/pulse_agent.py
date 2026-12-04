@@ -91,6 +91,9 @@ START_SLACK_SECONDS = 120
 MIN_JOB_ID_DIGITS = 4
 DISCOVERY_SECONDS = 60  # walking shared filesystems is slow; don't repeat it often
 
+# Must match pulse.slurm.parsing.SQUEUE_FORMAT; the backend tests check this.
+SQUEUE_FORMAT = "%i|%S|%r"
+
 # Must match pulse.slurm.parsing.NODE_STATS_SCRIPT (the backend tests check this).
 NODE_STATS_SCRIPT = r"""h=$(hostname -s)
 vmstat 1 2 | tail -1 | awk -v h="$h" '{print h "\tcpu\t" 100-$15}'
@@ -257,6 +260,7 @@ def collect(
         payload["error"] = str(exc)
         return payload
     payload["sacct"] = sacct
+    payload["squeue"] = pending_queue(sacct)
     jobs = {}  # type: Dict[str, object]
     used = len(json.dumps(sacct))
     running = running_jobs(sacct)
@@ -303,6 +307,21 @@ def running_jobs(sacct: str) -> List[Tuple[str, int, Optional[float]]]:
                 )
             )
     return jobs
+
+
+def pending_queue(sacct: str) -> str:
+    """squeue's start estimates for pending jobs; optional, so errors are ignored."""
+    state_col = SACCT_FIELDS.index("State")
+    rows = [line.split("|") for line in sacct.splitlines()]
+    if not any(len(c) == len(SACCT_FIELDS) and c[state_col] == "PENDING" for c in rows):
+        return ""
+    try:
+        return run_command(
+            ["squeue", "-h", "-u", current_user(), "-t", "PENDING", "-o", SQUEUE_FORMAT],
+            env={"SLURM_TIME_FORMAT": "%s"},
+        )
+    except AgentError:
+        return ""
 
 
 def failed_jobs(sacct: str, ended: Sequence[str]) -> List[str]:

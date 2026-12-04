@@ -21,6 +21,7 @@ import { accountLabel } from "@/lib/accounts";
 import { jobForecast } from "@/lib/forecast";
 import { FAILURE_REASONS } from "@/lib/labels";
 import { latestStep, usageSummary } from "@/lib/metrics";
+import { pendingReason, untilStart } from "@/lib/queue";
 import { StateBadge } from "@/components/StateBadge";
 import { cn } from "@/lib/utils";
 import {
@@ -101,6 +102,7 @@ function JobDetailView({ job }: { job: JobDetail }) {
       </header>
 
       {job.state === "FAILED" && <FailureCard job={job} />}
+      {job.state === "PENDING" && <QueueCard job={job} />}
 
       {job.time_used !== null && (
         <div className="space-y-1.5">
@@ -177,6 +179,28 @@ function JobDetailView({ job }: { job: JobDetail }) {
         </Section>
       )}
     </>
+  );
+}
+
+/** When a queued job should start, and why it's still waiting. */
+function QueueCard({ job }: { job: JobDetail }) {
+  const seconds = untilStart(job);
+  const why = pendingReason(job.reason);
+  if (seconds === null && !why) return null;
+  return (
+    <section className="rounded-lg border p-4 text-sm">
+      {seconds !== null && job.expected_start && (
+        <p>
+          Slurm expects it to start around {formatClock(job.expected_start)}, in about{" "}
+          {formatDuration(seconds)}.
+        </p>
+      )}
+      <p className={cn(seconds !== null && "mt-1 text-xs text-muted-foreground")}>
+        {why}
+        {seconds !== null &&
+          `${why ? " " : ""}Estimates shift as other jobs finish early or new ones arrive.`}
+      </p>
+    </section>
   );
 }
 
