@@ -116,6 +116,7 @@ It's built to be easy to run and kind to clusters:
 | Near time limit                      | It has used 90% of its time limit (adjustable)                 |
 | Won't finish in time                 | At the pace of its epochs, training needs longer than its limit |
 | Stalled                              | Its output log hasn't changed for 15 minutes (adjustable)      |
+| GPUs unused                          | A GPU it holds stays below 5% use for 20 minutes (adjustable)  |
 | Loss is NaN                          | The loss becomes NaN or infinite                               |
 | Diverging                            | The smoothed loss climbs 50% above its best value (adjustable) |
 | Plateau                              | The loss hasn't improved for 60 minutes (adjustable)           |

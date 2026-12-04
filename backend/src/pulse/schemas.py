@@ -382,6 +382,8 @@ class JobOut(ORMModel):
     epoch: str | None
     # Expected end of training, from the pace of its epochs; running jobs only.
     finish_at: datetime | None = None
+    # GPUs that have sat unused for the owner's idle window; running jobs only.
+    idle_gpus: int = 0
     last_loss: float | None
     gpu_util: float | None
     gpu_mem: float | None
@@ -559,6 +561,7 @@ class Monitoring(BaseModel):
     time_limit_warning_percent: int = Field(ge=50, le=99)
     diverge_percent: int = Field(ge=10, le=500)
     plateau_minutes: int = Field(ge=15, le=1440)
+    idle_gpu_minutes: int = Field(ge=5, le=240)
 
     @classmethod
     def resolve(cls, stored: dict[str, int], settings: Settings) -> "Monitoring":
@@ -569,6 +572,7 @@ class Monitoring(BaseModel):
             "time_limit_warning_percent": round(settings.time_limit_warning_ratio * 100),
             "diverge_percent": settings.diverge_percent,
             "plateau_minutes": settings.plateau_minutes,
+            "idle_gpu_minutes": settings.idle_gpu_minutes,
         }
         merged = defaults | {k: v for k, v in stored.items() if k in defaults}
         try:
@@ -584,6 +588,7 @@ class MonitoringUpdate(BaseModel):
     time_limit_warning_percent: int | None = Field(default=None, ge=50, le=99)
     diverge_percent: int | None = Field(default=None, ge=10, le=500)
     plateau_minutes: int | None = Field(default=None, ge=15, le=1440)
+    idle_gpu_minutes: int | None = Field(default=None, ge=5, le=240)
 
 
 class Preferences(BaseModel):

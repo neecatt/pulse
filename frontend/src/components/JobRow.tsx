@@ -108,7 +108,7 @@ function RowContent({
       </div>
       <div className="text-right">
         <StateBadge state={job.state} />
-        <ForecastNote job={job} />
+        <StatusNote job={job} />
       </div>
       {active && job.time_used !== null && (
         <div className="col-span-2 flex items-center gap-2 md:hidden">
@@ -122,8 +122,18 @@ function RowContent({
   );
 }
 
-/** "done ~14:20" under the state, or "over limit" when training won't fit its time limit. */
-function ForecastNote({ job }: { job: Job }) {
+/**
+ * Under the state: unused GPUs first, then "done ~14:20", or "over limit" when
+ * training won't fit its time limit.
+ */
+function StatusNote({ job }: { job: Job }) {
+  if (job.state === "RUNNING" && job.idle_gpus > 0) {
+    return (
+      <div className="mt-0.5 font-mono text-[10px] whitespace-nowrap text-fail">
+        {job.idle_gpus} GPU{job.idle_gpus === 1 ? "" : "s"} unused
+      </div>
+    );
+  }
   const forecast = jobForecast(job);
   if (!forecast) return null;
   return (

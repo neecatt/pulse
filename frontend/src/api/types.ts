@@ -13,7 +13,8 @@ export type EventKind =
   | "job_nan"
   | "job_diverging"
   | "job_plateau"
-  | "job_overrun";
+  | "job_overrun"
+  | "job_idle_gpu";
 
 /** "direct": Pulse polls over SSH. "agent": a script on the login node reports in. */
 export type Connection = "direct" | "agent";
@@ -79,6 +80,8 @@ export interface Job {
   epoch: string | null;
   /** Expected end of training at the pace of its epochs; running jobs only. */
   finish_at: string | null;
+  /** GPUs unused for the owner's idle window; running jobs only. */
+  idle_gpus: number;
   last_loss: number | null;
   gpu_util: number | null;
   gpu_mem: number | null;
@@ -168,6 +171,7 @@ export interface Monitoring {
   time_limit_warning_percent: number;
   diverge_percent: number;
   plateau_minutes: number;
+  idle_gpu_minutes: number;
 }
 
 export interface Preferences {

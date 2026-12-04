@@ -287,6 +287,10 @@ class Job(Base):
     progress: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # Expected end of training at that pace, while the job runs.
     finish_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # When each GPU ("node/index") went below IDLE_GPU_UTIL_PERCENT, while it stays there.
+    gpu_idle_since: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    # How many of those have been idle for the owner's idle window.
+    idle_gpus: Mapped[int] = mapped_column(default=0)
     # Job array the task belongs to ("123" for "123_4"); groups sweeps.
     array_id: Mapped[str | None] = mapped_column(String(64), index=True)
 
@@ -301,6 +305,7 @@ class Job(Base):
     warned_divergence: Mapped[bool] = mapped_column(default=False)
     warned_plateau: Mapped[bool] = mapped_column(default=False)
     warned_overrun: Mapped[bool] = mapped_column(default=False)
+    warned_idle_gpu: Mapped[bool] = mapped_column(default=False)
 
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 

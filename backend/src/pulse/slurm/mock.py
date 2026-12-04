@@ -57,12 +57,15 @@ class _ScriptedJob:
     nan_at: float | None = None  # ...and where it becomes NaN
     # Share of its epochs done by the end of run_s; below 1 it runs out of time.
     pace: float = 1.0
+    # GPUs per node the code actually uses; the rest sit idle. None: all of them.
+    busy_gpus: int | None = None
 
 
 _SCRIPT = (
     _ScriptedJob(-14 * 3600, 600, 20 * 3600, 24 * 3600, "llama-7b-sft", "gpu", 8, 32),
     _ScriptedJob(-3 * 3600, 120, 9 * 3600, 12 * 3600, "vit-l-pretrain", "gpu", 4, 16),
-    _ScriptedJob(-1800, 1860, 3 * 3600, 8 * 3600, "diffusion-ft", "gpu", 2, 8),
+    # Asks for 4 GPUs per node but its code uses one.
+    _ScriptedJob(-1800, 1860, 3 * 3600, 8 * 3600, "diffusion-ft", "gpu", 2, 8, busy_gpus=1),
     _ScriptedJob(-5650, 30, 5700, 6300, "gnn-sweep-17", "gpu", 1, 4),
     _ScriptedJob(
         -2400,
@@ -292,7 +295,9 @@ def _node_stats(s: _ScriptedJob, job: SlurmJob, live_s: int, frozen: bool) -> di
         cool = 12 if n == s.nodes - 1 and s.nodes > 1 else 0  # e.g. a data-loading straggler
         gpus: list[GpuStats] = [
             {
-                "util": 0.0 if frozen else round(min(100, 90 + 6 * wobble - cool - g), 1),
+                "util": 0.0
+                if frozen or (s.busy_gpus is not None and g >= s.busy_gpus)
+                else round(min(100, 90 + 6 * wobble - cool - g), 1),
                 "mem": round(70 + 5 * math.cos(live_s / 131 + g), 1),
             }
             for g in range(gpus_per_node)

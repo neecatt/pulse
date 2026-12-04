@@ -33,6 +33,7 @@ export const EVENT_LABELS: Record<EventKind, string> = {
   job_diverging: "Loss diverging",
   job_plateau: "Loss plateaued",
   job_overrun: "Won't finish in time",
+  job_idle_gpu: "GPUs unused",
 };
 
 export const EVENT_STATE: Record<EventKind, JobState> = {
@@ -47,6 +48,7 @@ export const EVENT_STATE: Record<EventKind, JobState> = {
   job_diverging: "FAILED",
   job_plateau: "PENDING",
   job_overrun: "FAILED",
+  job_idle_gpu: "FAILED",
 };
 
 /** Slurm's reason for a failure, when its output doesn't say more. */
