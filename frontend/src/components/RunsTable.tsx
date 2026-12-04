@@ -53,7 +53,10 @@ export function RunsTable({
               const active = columnId(column) === columnId(sort.column);
               const Arrow = sort.direction === "asc" ? ArrowUp : ArrowDown;
               return (
-                <th key={columnId(column)} className="px-3 py-2 font-normal whitespace-nowrap">
+                <th
+                  key={columnId(column)}
+                  className={cn("px-3 py-2 font-normal whitespace-nowrap", columnClass(column))}
+                >
                   <button
                     type="button"
                     onClick={() => onSort(column)}
@@ -113,7 +116,10 @@ function GroupRows({ sweep, ...props }: RowProps & { sweep: Sweep<Run> }) {
           </button>
         </td>
         {props.columns.map((column) => (
-          <td key={columnId(column)} className="px-3 py-2 whitespace-nowrap">
+          <td
+            key={columnId(column)}
+            className={cn("px-3 py-2 whitespace-nowrap", columnClass(column))}
+          >
             {column.kind === "name" ? (
               <button type="button" onClick={() => setOpen(!open)} className="text-left">
                 <span className="font-medium">{sweep.name}</span>
@@ -169,7 +175,11 @@ function RunRow({
       {columns.map((column) => (
         <td
           key={columnId(column)}
-          className={cn("px-3 py-2 whitespace-nowrap", nested && column.kind === "name" && "pl-7")}
+          className={cn(
+            "px-3 py-2 whitespace-nowrap",
+            columnClass(column),
+            nested && column.kind === "name" && "pl-7",
+          )}
         >
           <Cell run={run} column={column} />
         </td>
@@ -213,6 +223,13 @@ function Cell({ run, column }: { run: Run; column: RunColumn }) {
         params={{ jobId: String(run.id) }}
         className="font-medium hover:underline"
       >
+        <span
+          title={run.state.toLowerCase()}
+          className={cn(
+            "mr-1.5 inline-block size-1.5 rounded-full bg-current sm:hidden",
+            stateTone[run.state],
+          )}
+        />
         {run.name}
         <span className="ml-1.5 font-mono text-muted-foreground">#{run.slurm_id}</span>
       </Link>
@@ -220,6 +237,16 @@ function Cell({ run, column }: { run: Run; column: RunColumn }) {
   }
   if (column.kind === "state") return <StateBadge state={run.state} />;
   return <span className="font-mono">{format(columnValue(run, column))}</span>;
+}
+
+/**
+ * On phones the run's name stays pinned while the table scrolls sideways, and
+ * its state shows as a dot beside it, so its metrics are visible straight away.
+ */
+function columnClass(column: RunColumn): string | undefined {
+  if (column.kind === "state") return "hidden sm:table-cell";
+  if (column.kind === "name") return "sticky left-0 z-[1] bg-surface sm:static";
+  return undefined;
 }
 
 function format(value: HparamValue): string {

@@ -7,6 +7,7 @@ import { Button } from "@/components/Button";
 import { AccountDot } from "@/components/AccountDot";
 import { EventStack } from "@/components/EventItem";
 import { JobRow } from "@/components/JobRow";
+import { PushHint } from "@/components/PushHint";
 import { Card, EmptyState, ErrorNotice, LoadingRows, Section } from "@/components/Section";
 import { Segmented } from "@/components/Segmented";
 import { SweepRow } from "@/components/SweepRow";
@@ -70,6 +71,7 @@ function JobsPage() {
 
   return (
     <div className="space-y-8">
+      <PushHint />
       <Stats jobs={jobs.data ? scoped : null} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -93,9 +93,6 @@ function JobDetailView({ job }: { job: JobDetail }) {
 
       {job.state === "FAILED" && <FailureCard job={job} />}
 
-      {account?.owner ? <SharedJobNotes job={job} /> : <JobNotes key={job.id} job={job} />}
-      {account && !account.owner && <ShareJob job={job} account={account} />}
-
       {job.time_used !== null && (
         <div className="space-y-1.5">
           <div className="flex justify-between font-mono text-xs text-muted-foreground">
@@ -128,6 +125,13 @@ function JobDetailView({ job }: { job: JobDetail }) {
           <NodeUsage job={job} />
         </Section>
       )}
+
+      <Section title="Notes">
+        <div className="space-y-3">
+          {account?.owner ? <SharedJobNotes job={job} /> : <JobNotes key={job.id} job={job} />}
+          {account && !account.owner && <ShareJob job={job} account={account} />}
+        </div>
+      </Section>
 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
         {details.map(([label, value]) => (
