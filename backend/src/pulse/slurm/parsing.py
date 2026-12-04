@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Collection, Iterable
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from pulse.constants import FAILURE_READS_PER_POLL, FAILURE_SUMMARY_LENGTH
@@ -123,6 +124,34 @@ def parse_sacct(output: str) -> list[SlurmJob]:
             )
         )
     return jobs
+
+
+# Pending jobs as `squeue -h -t PENDING -o <SQUEUE_FORMAT>` lists them: the id,
+# when the scheduler expects the job to start, and why it waits.
+SQUEUE_FORMAT = "%i|%S|%r"
+_ARRAY_THROTTLE = re.compile(r"%\d+")
+
+
+def with_queue_info(jobs: list[SlurmJob], squeue: str) -> list[SlurmJob]:
+    """Pending jobs with squeue's expected start and, if sacct gave none, its reason."""
+    queued: dict[str, tuple[datetime | None, str | None]] = {}
+    for line in squeue.splitlines():
+        cols = line.strip().split("|")
+        if len(cols) != 3:
+            continue
+        # "ReqNodeNotAvail, UnavailableNodes:gpu[001-004]": the code is enough.
+        reason = cols[2].split(",")[0].strip()
+        queued[_ARRAY_THROTTLE.sub("", cols[0])] = (
+            _epoch_time(cols[1]),
+            None if reason in ("", "None", "(null)") else reason,
+        )
+    out = []
+    for job in jobs:
+        info = queued.get(_ARRAY_THROTTLE.sub("", job.slurm_id))
+        if job.state is JobState.PENDING and info:
+            job = replace(job, expected_start=info[0], reason=job.reason or info[1])
+        out.append(job)
+    return out
 
 
 def array_id(slurm_id: str) -> str | None:

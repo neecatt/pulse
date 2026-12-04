@@ -50,6 +50,7 @@ from pulse.slurm.parsing import (
     NODE_STATS_SCRIPT,
     SACCT_FIELDS,
     SAFE_JOB_ID,
+    SQUEUE_FORMAT,
     failure_summary,
     failures_to_read,
     mean_gpu_usage,
@@ -57,6 +58,7 @@ from pulse.slurm.parsing import (
     parse_sacct,
     parse_scontrol_field,
     parse_training_log,
+    with_queue_info,
 )
 
 logger = logging.getLogger(__name__)
@@ -121,6 +123,8 @@ class SshSlurmClient:
     ) -> AccountSnapshot:
         conn, keys = await self._connect(account)
         jobs = parse_sacct(await self._run(conn, self._sacct_command(account.username)))
+        if any(j.state is JobState.PENDING for j in jobs):
+            jobs = with_queue_info(jobs, await self._queue(conn, account.username))
         running = [j for j in jobs if j.state is JobState.RUNNING]
         scope = f"{account.owner_id}:{account.username}@{account.host}:{account.port}"
         self._prune_caches()
@@ -160,6 +164,17 @@ class SshSlurmClient:
             f"SLURM_TIME_FORMAT=%s sacct -X -P -n -u {shlex.quote(username)} "
             f"-S now-{hours}hours -o {','.join(SACCT_FIELDS)}"
         )
+
+    async def _queue(self, conn: asyncssh.SSHClientConnection, username: str) -> str:
+        """squeue's view of pending jobs; start estimates are a bonus, so errors are ignored."""
+        try:
+            return await self._run(
+                conn,
+                f"SLURM_TIME_FORMAT=%s squeue -h -u {shlex.quote(username)} -t PENDING "
+                f"-o {shlex.quote(SQUEUE_FORMAT)}",
+            )
+        except SlurmError:
+            return ""
 
     def _prune_caches(self) -> None:
         """Forget samples of jobs that are long gone, so the caches don't grow forever."""

@@ -3,6 +3,19 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-04 — Queue start estimates (`feat/queue-start`)
+
+- While an account has pending jobs, each poll also runs one
+  `squeue -t PENDING -o '%i|%S|%r'` (the agent does the same and sends the raw
+  output). `parsing.with_queue_info` adds the scheduler's expected start
+  (`Job.expected_start`) and, when sacct gave none, the pending reason.
+  Failures are ignored: estimates are a bonus.
+- Queued rows show "starts ~19:26", sweeps "2 queued · next ~19:26". The job
+  page says when Slurm expects the job to start and explains common reasons in
+  plain words (`PENDING_REASONS`; QOS/association limits share one line).
+  Estimates already in the past are hidden as stale.
+- Older agents don't send `squeue`; their jobs just have no estimate.
+
 ## 2026-12-04 — Unused GPU alert (`feat/idle-gpu-alert`)
 
 - Each GPU of a running job is tracked on its own (`Job.gpu_idle_since`, keyed

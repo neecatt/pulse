@@ -459,6 +459,7 @@ def _copy_job_fields(row: Job, job: SlurmJob) -> None:
     row.elapsed_s = job.elapsed_s
     row.exit_code = job.exit_code
     row.array_id = job.array_id
+    row.expected_start = job.expected_start
 
 
 def _record_telemetry(row: Job, t: JobTelemetry) -> list[Point]:

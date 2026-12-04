@@ -58,3 +58,26 @@ export const FAILURE_REASONS: Record<string, string> = {
   BOOT_FAIL: "Its node failed to start",
   SPECIAL_EXIT: "Exited in a way Slurm marks as special",
 };
+
+/** Why a job is still queued, from Slurm's pending reason. */
+export const PENDING_REASONS: Record<string, string> = {
+  Priority: "Jobs with higher priority are ahead of it in the queue.",
+  Resources: "It's next in line, waiting for enough nodes to free up.",
+  Dependency: "Waiting for a job it depends on to finish.",
+  DependencyNeverSatisfied:
+    "The job it depends on didn't succeed, so this one will never start. Cancel it and resubmit.",
+  BeginTime: "It was submitted to start no earlier than a set time.",
+  JobHeldUser: "You put it on hold. It starts after scontrol release.",
+  JobHeldAdmin: "An administrator put it on hold.",
+  ReqNodeNotAvail: "The nodes it needs are unavailable, often for maintenance.",
+  Reservation: "Waiting for its reservation to begin.",
+  PartitionTimeLimit:
+    "It asks for more time than the partition allows, so it won't start. Resubmit with a shorter --time.",
+  PartitionNodeLimit:
+    "It asks for more nodes than the partition allows, so it won't start. Resubmit with fewer nodes.",
+  PartitionDown: "Its partition is down.",
+};
+
+/** Usage limits on the account or QOS (QOSMaxGPUPerUserLimit, AssocGrpGRES, ...). */
+export const LIMIT_REASON =
+  "You've reached a usage limit for your account or QOS. It starts as your other jobs finish.";

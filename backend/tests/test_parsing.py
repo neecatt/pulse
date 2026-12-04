@@ -14,6 +14,7 @@ from pulse.slurm.parsing import (
     parse_scontrol_field,
     parse_state,
     parse_training_log,
+    with_queue_info,
 )
 
 
@@ -77,6 +78,31 @@ def test_parse_sacct() -> None:
     assert failed.state is JobState.FAILED
     assert failed.time_limit_s is None
     assert failed.exit_code == 2
+
+
+def test_with_queue_info_adds_start_estimates_to_pending_jobs() -> None:
+    jobs = [
+        SlurmJob("1", "a", "gpu", JobState.PENDING),
+        SlurmJob("2_[3-9%2]", "sweep", "gpu", JobState.PENDING),
+        SlurmJob("4", "b", "gpu", JobState.PENDING, reason="REQUEUED"),
+        SlurmJob("5", "c", "gpu", JobState.RUNNING),
+        SlurmJob("6", "d", "gpu", JobState.PENDING),
+    ]
+    squeue = (
+        "1|1767290400|Priority\n"
+        "2_[3-9]|N/A|ReqNodeNotAvail, UnavailableNodes:gpu[001-004]\n"
+        "4|1767290400|None\n"
+        "5|1767290400|None\n"
+        "garbage\n"
+    )
+    a, sweep, b, running, unknown = with_queue_info(jobs, squeue)
+    assert a.expected_start == datetime.fromtimestamp(1767290400, UTC)
+    assert a.reason == "Priority"
+    assert sweep.expected_start is None  # not estimated yet
+    assert sweep.reason == "ReqNodeNotAvail"
+    assert b.reason == "REQUEUED"  # sacct's own reason wins
+    assert running.expected_start is None
+    assert unknown == jobs[4]
 
 
 def test_parse_scontrol_field() -> None:

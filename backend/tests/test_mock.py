@@ -23,6 +23,14 @@ async def test_jobs_progress_over_time(clock: FakeClock) -> None:
     assert later["gnn-sweep-17"] is JobState.COMPLETED
 
 
+async def test_pending_jobs_expect_a_start(clock: FakeClock) -> None:
+    jobs = (await MockSlurmClient(clock).snapshot(ACCOUNT, {})).jobs
+    pending = [j for j in jobs if j.state is JobState.PENDING]
+    assert pending
+    assert all(j.expected_start and j.expected_start > clock() for j in pending)
+    assert all(j.expected_start is None for j in jobs if j.state is not JobState.PENDING)
+
+
 async def test_running_jobs_have_telemetry(clock: FakeClock) -> None:
     snapshot = await MockSlurmClient(clock).snapshot(ACCOUNT, {})
     running = [j for j in snapshot.jobs if j.state is JobState.RUNNING]

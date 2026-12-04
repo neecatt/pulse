@@ -23,7 +23,7 @@ from pulse.config import Settings
 from pulse.main import create_app
 from pulse.metrics import discovery
 from pulse.services.container import Services
-from pulse.slurm.parsing import NODE_STATS_SCRIPT, SACCT_FIELDS
+from pulse.slurm.parsing import NODE_STATS_SCRIPT, SACCT_FIELDS, SQUEUE_FORMAT
 from tests.conftest import ADMIN, FakeClock
 
 ACCOUNT = {"username": "alice", "host": "login.secure-hpc.example.org", "connection": "agent"}
@@ -66,6 +66,7 @@ def agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
         f'echo "{running}|1767268800|1767269400|Unknown|600|1200|0:0"\n'
         'echo "76|prep|cpu|PENDING|1||cpu=4|None assigned|1767268800|Unknown|Unknown|60|0|0:0"',
     )
+    write_exe(bin_dir, "squeue", 'echo "76|1767290400|Priority"')
     write_exe(
         bin_dir, "scontrol", f'echo "JobId=77 StdOut={log} StdErr=/dev/null WorkDir={work_dir}"'
     )
@@ -97,6 +98,10 @@ def agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 
 def test_agent_requests_the_columns_the_server_parses() -> None:
     assert load_agent().SACCT_FIELDS == SACCT_FIELDS
+
+
+def test_agent_asks_squeue_for_what_the_server_parses() -> None:
+    assert load_agent().SQUEUE_FORMAT == SQUEUE_FORMAT
 
 
 def test_agent_samples_nodes_with_the_server_script() -> None:
@@ -253,6 +258,8 @@ async def test_reports_feed_jobs_events_and_status(
     assert jobs["77"]["state"] == "RUNNING"
     assert jobs["77"]["epoch"] == "3/10"
     assert jobs["77"]["gpu_util"] == 70.0
+    assert jobs["76"]["expected_start"] == "2026-01-01T18:00:00Z"
+    assert jobs["76"]["reason"] == "Priority"
     assert (await client.post(f"/api/accounts/{account_id}/check")).json()["ok"] is True
     metrics = (await client.get(f"/api/jobs/{jobs['77']['id']}/metrics")).json()
     assert [p["v"] for p in metrics["metrics"]["train/loss"]] == [2.0, 1.5]

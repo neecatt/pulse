@@ -3,7 +3,9 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import type { Account, JobState } from "@/api/types";
+import { formatClock } from "@/lib/format";
 import { stateTone } from "@/lib/labels";
+import { untilStart } from "@/lib/queue";
 import type { Sweep } from "@/lib/runs";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +26,11 @@ export function SweepRow({ sweep, account }: { sweep: Sweep; account: Account | 
   const [open, setOpen] = useState(false);
   const counts = new Map<JobState, number>();
   for (const task of sweep.tasks) counts.set(task.state, (counts.get(task.state) ?? 0) + 1);
+  // The first queued task the scheduler expects to start.
+  const next = sweep.tasks
+    .filter((task) => untilStart(task) !== null)
+    .map((task) => task.expected_start ?? "")
+    .sort()[0];
 
   return (
     <div>
@@ -58,6 +65,7 @@ export function SweepRow({ sweep, account }: { sweep: Sweep; account: Account | 
               {[...counts].map(([state, n]) => (
                 <span key={state} className={stateTone[state]}>
                   {n} {STATE_WORDS[state] ?? state.toLowerCase()}
+                  {state === "PENDING" && next && ` · next ~${formatClock(next)}`}
                 </span>
               ))}
             </span>

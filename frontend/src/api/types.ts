@@ -78,6 +78,8 @@ export interface Job {
   elapsed_s: number;
   exit_code: number | null;
   epoch: string | null;
+  /** When the scheduler expects it to start; pending jobs only. */
+  expected_start: string | null;
   /** Expected end of training at the pace of its epochs; running jobs only. */
   finish_at: string | null;
   /** GPUs unused for the owner's idle window; running jobs only. */

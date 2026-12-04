@@ -128,7 +128,8 @@ Run lint, types, and tests for every package you touched before committing.
 
 - `pulse/slurm/` is the only code that knows about Slurm. `SlurmClient` is the
   interface; `MockSlurmClient` simulates a cluster (default, `PULSE_SLURM_BACKEND=mock`),
-  `SshSlurmClient` runs `sacct --json` over SSH (`PULSE_SLURM_BACKEND=ssh`).
+  `SshSlurmClient` runs `sacct` over SSH (`PULSE_SLURM_BACKEND=ssh`), plus
+  `squeue` for start estimates while jobs are pending (`parsing.with_queue_info`).
 - `pulse/services/poller.py` polls each account, stores snapshots, turns state
   changes into `Event`s (rules in `services/events.py`; finish forecasts from
   epoch progress in `services/forecast.py`), and publishes one live
@@ -145,7 +146,7 @@ Run lint, types, and tests for every package you touched before committing.
 - Accounts connect either `direct` (Pulse polls over SSH) or via `agent`:
   `pulse/agent/pulse_agent.py` is a single-file, **Python 3.6+ stdlib-only**
   script that users install on the login node of clusters that require 2FA.
-  Keep it dumb: it ships raw `sacct`/`scontrol`/log/`nvidia-smi` output (and,
+  Keep it dumb: it ships raw `sacct`/`squeue`/`scontrol`/log/`nvidia-smi` output (and,
   once, the final stdout/stderr of each newly failed job) to
   `POST /api/agent/report` and the server does all the parsing (`SACCT_FIELDS`
   must match `slurm/parsing.py`; a test enforces this). Don't use syntax or

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { Account, Job } from "@/api/types";
 import { formatClock, formatDuration } from "@/lib/format";
 import { jobForecast } from "@/lib/forecast";
+import { untilStart } from "@/lib/queue";
 import { useUiSettings } from "@/lib/ui-settings";
 import { cn } from "@/lib/utils";
 
@@ -123,10 +124,17 @@ function RowContent({
 }
 
 /**
- * Under the state: unused GPUs first, then "done ~14:20", or "over limit" when
- * training won't fit its time limit.
+ * Under the state: "starts ~14:20" while queued; unused GPUs first, then
+ * "done ~14:20", or "over limit" when training won't fit its time limit.
  */
 function StatusNote({ job }: { job: Job }) {
+  if (untilStart(job) !== null && job.expected_start) {
+    return (
+      <div className="mt-0.5 font-mono text-[10px] whitespace-nowrap text-muted-foreground">
+        starts ~{formatClock(job.expected_start)}
+      </div>
+    );
+  }
   if (job.state === "RUNNING" && job.idle_gpus > 0) {
     return (
       <div className="mt-0.5 font-mono text-[10px] whitespace-nowrap text-fail">

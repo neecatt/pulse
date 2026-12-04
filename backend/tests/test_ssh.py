@@ -38,6 +38,8 @@ def fake_slurm(process: asyncssh.SSHServerProcess[str]) -> None:
         process.stdout.write("slurm 24.05.1\n")
     elif "sacct -X" in command:
         process.stdout.write(SACCT_OUTPUT)
+    elif "squeue" in command:
+        process.stdout.write("4242|1767290400|Resources\n")
     elif command.startswith("scontrol show job"):
         process.stdout.write(
             "JobId=4242 JobName=train StdOut=/scratch/train-4242.out "
@@ -170,6 +172,17 @@ async def test_failed_jobs_get_their_final_output_read_once(
     assert telemetry.nodes == {}  # no job step on a finished job
 
     assert (await client.snapshot(cluster.account(), {}, {"4242"})).telemetry == {}
+
+
+async def test_pending_jobs_get_squeue_start_estimates(
+    client: SshSlurmClient, cluster: FakeCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pending = SACCT_OUTPUT.replace("RUNNING", "PENDING")
+    monkeypatch.setattr(sys.modules[__name__], "SACCT_OUTPUT", pending)
+
+    (job,) = (await client.snapshot(cluster.account(), {})).jobs
+    assert job.expected_start == datetime.fromtimestamp(1767290400, UTC)
+    assert job.reason == "Resources"
 
 
 async def test_connection_is_reused_across_polls(
