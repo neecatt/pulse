@@ -82,6 +82,8 @@ _SCRIPT = (
     ),
     _ScriptedJob(-6 * 3600, 300, 2 * 3600, 4 * 3600, "tokenizer-build", "cpu", 1, 0),
     _ScriptedJob(-600, 30, 6 * 3600, 8 * 3600, "rl-ppo", "gpu", 1, 4, log_freezes_after_s=300),
+    # Waits hours in the queue behind other jobs; Slurm estimates when it starts.
+    _ScriptedJob(-1200, 5 * 3600, 12 * 3600, 24 * 3600, "llama-13b-sft", "gpu", 4, 16),
     # Trains too slowly for its time limit: Pulse warns before Slurm stops it.
     _ScriptedJob(
         -330,

@@ -3,6 +3,16 @@
 Running log of what has been built, newest first. Each entry names the branch
 it landed on.
 
+## 2026-12-05 — README for 0.4 (`docs/readme-0.4`)
+
+- A "New in 0.4" section at the top of the README, with a phone-sized image of
+  the new features, and the feature text updated (Pulse is no longer described
+  as read-only; it names its one write, Cancel job).
+- All README screenshots retaken from the simulated cluster, light and dark:
+  the jobs list, a job page, a sweep's runs and the phone view.
+- The simulated cluster gains `llama-13b-sft`, a job that waits about five
+  hours in the queue, so the demo shows a start estimate outside a sweep.
+
 ## 2026-12-05 — Cancel a job (`feat/cancel-job`)
 
 - `POST /api/jobs/{id}/cancel` (owner only, queued or running jobs) runs
