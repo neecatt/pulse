@@ -25,6 +25,41 @@ Self-hosted monitoring for HPC jobs and training runs, with push alerts when som
 
 </div>
 
+## ✨ New in 0.4: Pulse tells you what's about to go wrong
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/whats-new-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/whats-new-light.png">
+  <img src="docs/assets/readme/whats-new-dark.png" alt="Pulse 0.4 on a phone: job rows marked over limit, GPUs unused and starts at a time; a job page warning that training won't finish within its time limit; a queued job's page with its expected start, the reason it waits and a Cancel job button" width="100%">
+</picture>
+</p>
+
+Until now Pulse told you what happened. 0.4 tells you what's _about_ to happen,
+and lets you act on it from your phone:
+
+- **⏱ Finish forecast.** Pulse times your epochs and shows when training should
+  end ("done ~14:20"). If it won't finish before the time limit, you get an alert
+  hours early ("training needs about 10h 40m of its 8h 00m limit"), not a TIMEOUT at the end.
+- **🪫 Unused GPUs.** An alert when a running job holds GPUs it isn't using: all
+  of them (hung, or stuck loading data) or some of them (the code uses fewer GPUs
+  than the job asked for). Each GPU is tracked on its own, so an average can't
+  hide the waste.
+- **🕒 When queued jobs start.** Slurm's own start estimate on every queued job
+  ("starts ~19:30"), and why it's waiting in plain words: "Jobs with higher
+  priority are ahead of it", "You've reached a usage limit for your account or
+  QOS", "The job it depends on didn't succeed, so this one will never start".
+- **⏹ Cancel job.** Stop a hung or doomed job from its page, after one
+  confirmation. It works over SSH and through the 2FA agent. This is the only
+  thing Pulse ever changes on your cluster.
+- **📱 Better on phones.** The runs table keeps the run name in view while you
+  scroll, job pages put the numbers before your notes, and Pulse offers to turn
+  on alerts (and shows iPhone users how to install it first).
+
+Upgrading is just pulling the new image: `docker pull neecat/pulse:0.4`. Nothing
+to migrate. The new "GPUs unused after" setting defaults to 20 minutes
+(`PULSE_IDLE_GPU_MINUTES`).
+
 ## Why Pulse
 
 If you train models on HPC clusters, you know the loop: `ssh`, `squeue`, `tail -f`,
@@ -33,8 +68,8 @@ it did, and the loss curve lives in a TensorBoard you can't open from your phone
 
 Pulse does that loop for you. It watches every job on every account you link, reads the
 training metrics your jobs already write, and sends a push notification when a job starts,
-finishes, fails, stalls, runs out of time, or its loss goes NaN. It installs on your
-phone's home screen like an app.
+finishes, fails, stalls, won't finish in time, leaves GPUs unused, or its loss goes NaN. It
+installs on your phone's home screen like an app.
 
 It's built to be easy to run and kind to clusters:
 
@@ -42,9 +77,10 @@ It's built to be easy to run and kind to clusters:
   database server, broker or cache to look after.
 - **Nothing to change in your jobs.** Pulse reads TensorBoard event files, JSONL/CSV logs
   and `loss=…` lines your code already produces.
-- **Read-only and gentle.** A few cheap Slurm commands per poll over one reused SSH
-  connection. Monitoring never submits, cancels or changes jobs. Optional
-  assistants can act only after the server admin enables them.
+- **Gentle, and hands-off unless you ask.** A few cheap Slurm commands per poll over
+  one reused SSH connection. Monitoring never submits or changes jobs; the only
+  thing Pulse runs that changes anything is `scancel`, when you press **Cancel job**
+  and confirm. Optional assistants can act only after the server admin enables them.
 - **Yours.** No accounts on someone else's server, no telemetry, no third-party requests
   from the web app (even the fonts are bundled). MIT licensed.
 
@@ -56,7 +92,7 @@ It's built to be easy to run and kind to clusters:
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/jobs-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/jobs-light.png">
-  <img src="docs/assets/readme/jobs-dark.png" alt="Pulse's jobs view: running jobs from three clusters with loss sparklines, a summary of running, queued and GPU counts, and recent alerts" width="100%">
+  <img src="docs/assets/readme/jobs-dark.png" alt="Pulse's jobs view: running jobs from three clusters with loss sparklines and notes such as over limit and 4 GPUs unused, a sweep with its next start, a summary of running, queued and GPU counts, and recent activity" width="100%">
 </picture>
 </p>
 
@@ -68,6 +104,11 @@ It's built to be easy to run and kind to clusters:
 - A summary of running and queued jobs, GPUs in use and failures in the last 24 hours.
 - A page per job: time used against the limit, epoch, latest loss, GPU utilisation and
   memory, the tail of its output log, plus your own tags and notes.
+- **When it ends:** a running job shows when training should finish at the pace of its
+  epochs, and warns you when that's past its time limit.
+- **When it starts:** a queued job shows when Slurm expects it to start, and why it's
+  waiting, in plain words.
+- **Cancel job** from its page, with one confirmation.
 
 **Training metrics, without code changes**
 
@@ -75,7 +116,7 @@ It's built to be easy to run and kind to clusters:
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/job-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/job-light.png">
-  <img src="docs/assets/readme/job-dark.png" alt="Training metrics on a job page: loss, learning rate, train and validation loss and accuracy charts with smoothing" width="100%">
+  <img src="docs/assets/readme/job-dark.png" alt="A job page: time used against the limit with a warning that training won't finish in time, epoch, loss and GPU numbers, and training metric charts with smoothing" width="100%">
 </picture>
 </p>
 
@@ -99,14 +140,16 @@ It's built to be easy to run and kind to clusters:
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/runs-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/runs-light.png">
-  <img src="docs/assets/readme/runs-dark.png" alt="The runs page: which hyperparameters go with a better loss, above a sortable runs table" width="100%">
+  <img src="docs/assets/readme/runs-dark.png" alt="The runs page for a learning-rate sweep: a sortable table of its runs with their losses and hyperparameters" width="100%">
 </picture>
 </p>
 
 - A runs table with a column for every metric and hyperparameter; sort it and choose
   which columns to show.
-- Job arrays are grouped into sweeps automatically, with a plot of each hyperparameter
-  that goes with a better result, and what it suggests in plain words.
+- Job arrays are grouped into sweeps automatically, with how many tasks run, wait or
+  failed and when the next one should start. Once enough runs show a clear link, a plot
+  of each hyperparameter that goes with a better result says what it suggests in plain
+  words.
 
 **Alerts that matter**
 
@@ -170,7 +213,7 @@ It's built to be easy to run and kind to clusters:
 
 **On your phone**
 
-<img src="docs/assets/readme/mobile-dark.png" alt="Pulse on a phone: job summary, account filters and running jobs, with a bottom tab bar" width="260" align="right">
+<img src="docs/assets/readme/mobile-dark.png" alt="Pulse on a phone: job summary, account filters and running jobs marked over limit or with unused GPUs, with a bottom tab bar" width="260" align="right">
 
 - Installs to the home screen on iOS and Android as a Progressive Web App, full screen
   with its own icon.
